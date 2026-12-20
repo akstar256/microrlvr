@@ -4,6 +4,7 @@ public struct DiagnosticAlert: Codable, Equatable, Identifiable, Sendable {
   public enum Kind: String, Codable, Sendable {
     case entropyCollapse = "entropy_collapse"
     case lengthBiasDivergence = "length_bias_divergence"
+    case zeroAdvantageStarvation = "zero_advantage_starvation"
     case rewardHacking = "reward_hacking"
     case klSpike = "kl_spike"
     case memoryPressure = "memory_pressure"

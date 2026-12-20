@@ -12,7 +12,12 @@ public struct RolloutSnapshot: Codable, Equatable, Identifiable, Sendable {
   public let tokenCount: Int
   public let verifierPassed: Bool
   public let verifierLatencyMs: Double
+  public let failureReason: String?
   public let verifierTrace: String?
+  public let tokenIDs: [Int]?
+  public let tokenLogprobs: [Float]?
+  public let tokenEntropies: [Float]?
+  public let tokenAdvantages: [Float]?
 
   public init(
     id: String,
@@ -26,7 +31,12 @@ public struct RolloutSnapshot: Codable, Equatable, Identifiable, Sendable {
     tokenCount: Int,
     verifierPassed: Bool,
     verifierLatencyMs: Double,
-    verifierTrace: String? = nil
+    failureReason: String? = nil,
+    verifierTrace: String? = nil,
+    tokenIDs: [Int]? = nil,
+    tokenLogprobs: [Float]? = nil,
+    tokenEntropies: [Float]? = nil,
+    tokenAdvantages: [Float]? = nil
   ) {
     self.id = id
     self.step = step
@@ -39,6 +49,11 @@ public struct RolloutSnapshot: Codable, Equatable, Identifiable, Sendable {
     self.tokenCount = tokenCount
     self.verifierPassed = verifierPassed
     self.verifierLatencyMs = verifierLatencyMs
+    self.failureReason = failureReason
     self.verifierTrace = verifierTrace
+    self.tokenIDs = tokenIDs
+    self.tokenLogprobs = tokenLogprobs
+    self.tokenEntropies = tokenEntropies
+    self.tokenAdvantages = tokenAdvantages
   }
 }

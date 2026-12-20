@@ -1,12 +1,12 @@
-"""CLI smoke entrypoint for MicroRLVR deterministic verifiers."""
+"""CLI entrypoints for MicroRLVR deterministic verifiers and MLX RLVR training."""
 
 from __future__ import annotations
 
 import argparse
 from collections import Counter
 import json
+import os
 from pathlib import Path
-import sys
 import time
 from typing import Sequence
 
@@ -29,7 +29,7 @@ def _load_completions(path: Path) -> dict[str, str]:
 
 
 def _build_parser() -> argparse.ArgumentParser:
-  parser = argparse.ArgumentParser(prog="python -m rlvr_engine.cli", description="MicroRLVR verifier CLI.")
+  parser = argparse.ArgumentParser(prog="python -m rlvr_engine.cli", description="MicroRLVR engine CLI.")
   sub = parser.add_subparsers(dest="command", required=True)
 
   verify = sub.add_parser("verify", help="Verify reference solutions or supplied completions against a dataset.")
@@ -39,6 +39,13 @@ def _build_parser() -> argparse.ArgumentParser:
   verify.add_argument("--split", default="all", choices=["all", "train", "eval"])
   verify.add_argument("--partial-reward", action="store_true")
   verify.add_argument("--json", action="store_true", dest="as_json")
+
+  train = sub.add_parser("train", help="Run on-device MLX RLVR post-training and emit NDJSON telemetry.")
+  train.add_argument("--config", required=True, help="Path to recipe JSON config file.")
+  train.add_argument("--output-dir", help="Override checkpoint output directory.")
+  train.add_argument("--dataset", help="Override dataset .jsonl path.")
+  train.add_argument("--domain", choices=["python", "sql", "sqlite", "math"], help="Override domain.")
+  train.add_argument("--max-steps", type=int, help="Override total training steps.")
   return parser
 
 
@@ -93,6 +100,30 @@ def main(argv: Sequence[str] | None = None) -> int:
       if failures:
         print("Failures:", dict(failures))
     return 0 if passed == len(records) else 1
+
+  if args.command == "train":
+    # Create an isolated process group so parent stop() signals reap all children cleanly.
+    try:
+      os.setsid()
+    except OSError:
+      pass
+
+    from .trainer import RLVRTrainer, TrainerConfig
+
+    raw_cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    if args.output_dir:
+      raw_cfg["output_dir"] = args.output_dir
+    if args.dataset:
+      raw_cfg["dataset_path"] = args.dataset
+    if args.domain:
+      raw_cfg["domain"] = args.domain
+    if args.max_steps is not None:
+      raw_cfg["total_steps"] = args.max_steps
+
+    cfg = TrainerConfig.from_dict(raw_cfg)
+    trainer = RLVRTrainer(cfg)
+    trainer.run()
+    return 0
 
   return 2
 
