@@ -123,11 +123,13 @@ fragment float4 rlvr_field_fragment(
   float3 trackBase = isSelected ? float3(0.18, 0.19, 0.21) : (isHovered ? float3(0.135, 0.145, 0.165) : kSurface);
   color = mix(color, trackBase, trackMask);
 
-  // Hairline track border
-  float borderAlpha = isSelected ? 0.48 : (isHovered ? 0.26 : 0.09);
+  // Subtle neutral hairline track border + thin 2px amber left accent when selected
+  float borderAlpha = isSelected ? 0.14 : (isHovered ? 0.11 : 0.06);
   float borderMask = (1.0 - smoothstep(0.0, 1.25, abs(dTrack)));
-  float3 borderColor = isSelected ? kAmber : float3(1.0);
-  color = mix(color, borderColor, borderMask * borderAlpha);
+  color = mix(color, float3(1.0), borderMask * borderAlpha);
+  if (isSelected && localX >= 2.0 && localX <= 4.0 && rowY >= 8.0 && rowY <= rowH - 8.0) {
+    color = mix(color, kAmber, trackMask);
+  }
 
   // Center-anchored signed advantage bar
   float centerX = innerW * 0.5;

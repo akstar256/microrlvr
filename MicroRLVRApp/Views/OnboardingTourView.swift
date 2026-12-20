@@ -17,15 +17,17 @@ struct OnboardingTourView: View {
 
   @State private var currentPage = 0
   @State private var movingForward = true
+  @State private var passCount: Double = 4
   @State private var selectedAlgorithm: AlgorithmVariant = .drGRPO
+  @State private var selectedMatrixColumn = 3
+  @State private var scrubIndex = 42
   @State private var selectedPresetID: String = OnboardingStarterPreset.fastSmokeTest.id
   @FocusState private var isTourFocused: Bool
 
-  private let pageTitles = ["Welcome", "Algorithms", "Hardware", "Launch"]
   private let pageCount = 4
 
   private var transitionAnimation: Animation {
-    reduceMotion ? .easeInOut(duration: 0.2) : DesignTokens.Motion.crispSpring
+    reduceMotion ? .easeInOut(duration: 0.18) : DesignTokens.Motion.crispSpring
   }
 
   private var pageTransition: AnyTransition {
@@ -40,55 +42,49 @@ struct OnboardingTourView: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      topChrome
-      Divider()
-        .overlay(DesignTokens.Colors.hairline)
+      topBar
 
-      ZStack {
+      ZStack(alignment: .topLeading) {
         switch currentPage {
         case 0:
-          OnboardingHeroPage(isActive: currentPage == 0)
+          AdvantageFormationPage(passCount: $passCount)
             .id(0)
             .transition(pageTransition)
         case 1:
-          OnboardingAlgorithmsPage(selectedAlgorithm: $selectedAlgorithm)
-            .id(1)
-            .transition(pageTransition)
+          AlgorithmBiasMatrixPage(
+            selectedAlgorithm: $selectedAlgorithm,
+            selectedColumn: $selectedMatrixColumn
+          )
+          .id(1)
+          .transition(pageTransition)
         case 2:
-          OnboardingHardwarePage(
+          TokenScrubPage(scrubIndex: $scrubIndex)
+            .id(2)
+            .transition(pageTransition)
+        default:
+          LabReadyPage(
             probeReport: probeReport,
             metalSummary: metalSummary,
             isProbing: isProbing,
+            selectedPresetID: $selectedPresetID,
             onRunProbe: onRunProbe,
             onChoosePython: onChoosePython
-          )
-          .id(2)
-          .transition(pageTransition)
-        default:
-          OnboardingStarterPresetPage(
-            cachedModels: probeReport?.cachedModels ?? [],
-            selectedPresetID: $selectedPresetID,
-            currentRecipe: currentRecipe
           )
           .id(3)
           .transition(pageTransition)
         }
       }
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       .clipped()
-      .background(DesignTokens.Colors.canvasVoid)
+      .padding(.top, 18)
+      .padding(.bottom, 24)
 
-      Divider()
-        .overlay(DesignTokens.Colors.hairline)
-      bottomChrome
+      bottomDock
     }
-    .frame(width: 760, height: 540)
+    .padding(.horizontal, 36)
+    .padding(.vertical, 28)
+    .frame(width: 820, height: 560)
     .background(DesignTokens.Colors.canvasVoid)
-    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-    .overlay {
-      RoundedRectangle(cornerRadius: 12, style: .continuous)
-        .strokeBorder(DesignTokens.Colors.hairlineStrong, lineWidth: 1)
-    }
     .preferredColorScheme(.dark)
     .focusable()
     .focusEffectDisabled()
@@ -119,138 +115,104 @@ struct OnboardingTourView: View {
     }
   }
 
-  private var topChrome: some View {
-    HStack(spacing: DesignTokens.Spacing.md) {
+  private var topBar: some View {
+    HStack {
       HStack(spacing: 8) {
-        Image(systemName: "waveform.path.ecg")
-          .font(.system(size: 12, weight: .semibold))
-          .foregroundStyle(DesignTokens.Colors.positiveAmber)
-          .frame(width: 24, height: 24)
-          .background(DesignTokens.Colors.panelGraphite, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-          .overlay {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-              .strokeBorder(DesignTokens.Colors.hairlineStrong, lineWidth: 1)
-          }
+        Circle()
+          .fill(DesignTokens.Colors.positiveAmber)
+          .frame(width: 6, height: 6)
           .accessibilityHidden(true)
 
-        Text("MicroRLVR")
-          .font(.system(size: 13, weight: .semibold))
-          .foregroundStyle(DesignTokens.Colors.textPrimary)
-      }
-      .frame(width: 132, alignment: .leading)
-
-      Spacer(minLength: 8)
-
-      HStack(spacing: 4) {
-        ForEach(0..<pageCount, id: \.self) { index in
-          let isCurrent = index == currentPage
-          let isCompleted = index < currentPage
-          Button {
-            jumpToPage(index)
-          } label: {
-            HStack(spacing: 5) {
-              Circle()
-                .fill(
-                  isCurrent
-                    ? DesignTokens.Colors.positiveAmber
-                    : (isCompleted ? DesignTokens.Colors.verifiedTeal : DesignTokens.Colors.neutralSlate)
-                )
-                .frame(width: 5, height: 5)
-              Text(pageTitles[index])
-                .font(.system(size: 11, weight: isCurrent ? .semibold : .medium))
-                .foregroundStyle(isCurrent ? DesignTokens.Colors.textPrimary : DesignTokens.Colors.textSecondary)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background {
-              if isCurrent {
-                Capsule(style: .continuous)
-                  .fill(DesignTokens.Colors.controlWell)
-                  .overlay {
-                    Capsule(style: .continuous)
-                      .strokeBorder(DesignTokens.Colors.hairlineStrong, lineWidth: 1)
-                  }
-                  .matchedGeometryEffect(id: "onboarding-step-pill", in: tourNamespace)
-              }
-            }
-            .contentShape(Capsule(style: .continuous))
-          }
-          .buttonStyle(.plain)
-          .accessibilityLabel("Step \(index + 1): \(pageTitles[index])")
-          .accessibilityAddTraits(isCurrent ? .isSelected : [])
-        }
-      }
-      .padding(3)
-      .background(DesignTokens.Colors.instrumentSurface, in: Capsule(style: .continuous))
-      .overlay {
-        Capsule(style: .continuous)
-          .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
-      }
-
-      Spacer(minLength: 8)
-
-      HStack {
-        Spacer()
-        Button("Skip", action: onComplete)
-          .buttonStyle(.plain)
-          .font(.system(size: 12, weight: .medium))
-          .foregroundStyle(DesignTokens.Colors.textSecondary)
-          .padding(.horizontal, 10)
-          .padding(.vertical, 5)
-          .contentShape(Rectangle())
-          .keyboardShortcut(.cancelAction)
-          .accessibilityLabel("Skip welcome tour")
-      }
-      .frame(width: 132)
-    }
-    .padding(.horizontal, 20)
-    .frame(height: 52)
-    .background(DesignTokens.Colors.instrumentSurface)
-  }
-
-  private var bottomChrome: some View {
-    HStack(spacing: DesignTokens.Spacing.md) {
-      HStack(spacing: DesignTokens.Spacing.md) {
-        Text("\(currentPage + 1) of \(pageCount)")
-          .font(DesignTokens.Typography.monoLabel)
+        Text(String(format: "MICRORLVR  ·  %02d / %02d", currentPage + 1, pageCount))
+          .font(.system(size: 11, weight: .medium, design: .monospaced))
+          .tracking(1.2)
           .monoNumeric()
-          .foregroundStyle(DesignTokens.Colors.textTertiary)
+          .foregroundStyle(DesignTokens.Colors.textSecondary)
           .contentTransition(.numericText())
-
-        if currentPage == pageCount - 1 {
-          Button("Keep Current Recipe", action: onComplete)
-            .buttonStyle(.plain)
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(DesignTokens.Colors.textSecondary)
-            .contentShape(Rectangle())
-        }
       }
 
       Spacer()
 
-      if currentPage > 0 {
-        Button("Back", action: goBack)
-          .buttonStyle(.bordered)
-          .controlSize(.regular)
-          .accessibilityLabel("Previous onboarding page")
+      Button("Skip", action: onComplete)
+        .buttonStyle(.plain)
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(DesignTokens.Colors.textSecondary)
+        .contentShape(Rectangle())
+        .keyboardShortcut(.cancelAction)
+        .accessibilityLabel("Skip welcome tour")
+    }
+    .frame(height: 24)
+  }
+
+  private var bottomDock: some View {
+    HStack(spacing: 16) {
+      Button(action: goBack) {
+        HStack(spacing: 4) {
+          Image(systemName: "chevron.left")
+            .font(.system(size: 10, weight: .semibold))
+          Text("Back")
+            .font(.system(size: 12, weight: .medium))
+        }
+        .foregroundStyle(currentPage == 0 ? DesignTokens.Colors.textTertiary.opacity(0.45) : DesignTokens.Colors.textSecondary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .contentShape(Capsule(style: .continuous))
+      }
+      .buttonStyle(.plain)
+      .disabled(currentPage == 0)
+      .accessibilityLabel("Previous page")
+
+      HStack(spacing: 6) {
+        ForEach(0..<pageCount, id: \.self) { index in
+          Button {
+            jumpToPage(index)
+          } label: {
+            Group {
+              if index == currentPage {
+                Capsule(style: .continuous)
+                  .fill(DesignTokens.Colors.positiveAmber)
+                  .frame(width: 18, height: 6)
+                  .matchedGeometryEffect(id: "dock-progress-dot", in: tourNamespace)
+              } else {
+                Circle()
+                  .fill(DesignTokens.Colors.neutralSlate.opacity(0.55))
+                  .frame(width: 6, height: 6)
+              }
+            }
+            .padding(.vertical, 6)
+            .padding(.horizontal, 2)
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel("Go to page \(index + 1)")
+          .accessibilityAddTraits(index == currentPage ? .isSelected : [])
+        }
       }
 
       Button(action: handlePrimaryAction) {
-        Text(currentPage == pageCount - 1 ? "Start Experimenting" : "Continue")
-          .font(.system(size: 12, weight: .semibold))
-          .foregroundStyle(DesignTokens.Colors.inkOnSignal)
-          .padding(.horizontal, 16)
-          .padding(.vertical, 7)
-          .background(DesignTokens.Colors.positiveAmber, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-          .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        HStack(spacing: 5) {
+          Text(currentPage == pageCount - 1 ? "Launch Starter Experiment" : "Continue")
+            .font(.system(size: 12, weight: .semibold))
+          Image(systemName: currentPage == pageCount - 1 ? "arrow.up.right" : "chevron.right")
+            .font(.system(size: 10, weight: .bold))
+        }
+        .foregroundStyle(DesignTokens.Colors.inkOnSignal)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .background(DesignTokens.Colors.positiveAmber, in: Capsule(style: .continuous))
+        .contentShape(Capsule(style: .continuous))
       }
       .buttonStyle(.plain)
       .keyboardShortcut(.defaultAction)
-      .accessibilityLabel(currentPage == pageCount - 1 ? "Start experimenting with selected recipe" : "Continue to next page")
+      .accessibilityLabel(currentPage == pageCount - 1 ? "Launch starter experiment" : "Continue to next page")
     }
-    .padding(.horizontal, 20)
-    .frame(height: 60)
-    .background(DesignTokens.Colors.instrumentSurface)
+    .padding(.horizontal, 8)
+    .padding(.vertical, 6)
+    .background(DesignTokens.Colors.instrumentSurface, in: Capsule(style: .continuous))
+    .overlay {
+      Capsule(style: .continuous)
+        .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
+    }
   }
 
   private func goBack() {
@@ -289,313 +251,392 @@ struct OnboardingTourView: View {
   }
 }
 
-// MARK: - Page 1: Live Animated Rollout Field Hero
+private let stageSurfaceColor = Color(.sRGB, red: 0.082, green: 0.090, blue: 0.102)
 
-private struct OnboardingHeroPage: View {
-  let isActive: Bool
+// MARK: - Page 1: Watch Advantages Form Live
+
+private struct AdvantageFormationPage: View {
+  @Binding var passCount: Double
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var appeared = false
 
-  private let capabilities: [(title: String, symbol: String, accent: Color)] = [
-    ("MLX Zero-Copy LoRA", "memorychip", DesignTokens.Colors.positiveAmber),
-    ("120fps Metal Shaders", "gauge.with.needle", DesignTokens.Colors.verifiedTeal),
-    ("Deterministic Verifiers", "checkmark.shield", DesignTokens.Colors.textSecondary),
+  private let presets: [(label: String, count: Int)] = [
+    ("0/8 All Fail", 0),
+    ("2/8 Hard", 2),
+    ("4/8 Mixed", 4),
+    ("8/8 All Pass", 8),
   ]
 
+  private var passes: Int {
+    min(8, max(0, Int(passCount.rounded())))
+  }
+
+  private var isZeroVariance: Bool {
+    passes == 0 || passes == 8
+  }
+
+  private var meanReward: Double {
+    Double(passes) / 8.0
+  }
+
+  private var hudAdvantageText: String {
+    if isZeroVariance { return "0.00" }
+    let mag = max(abs(1.0 - meanReward), abs(0.0 - meanReward))
+    return String(format: "±%.2f", mag)
+  }
+
+  private var springAnim: Animation {
+    reduceMotion ? .easeInOut(duration: 0.15) : DesignTokens.Motion.crispSpring
+  }
+
   var body: some View {
-    VStack(spacing: 24) {
-      TimelineView(.animation(minimumInterval: nil, paused: !isActive || reduceMotion)) { timeline in
-        let t = reduceMotion ? 0.0 : timeline.date.timeIntervalSinceReferenceDate
-        RolloutFieldPreviewCanvas(elapsed: t)
-      }
-      .frame(height: 224)
-      .frame(maxWidth: .infinity)
-      .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-      .overlay {
-        RoundedRectangle(cornerRadius: 10, style: .continuous)
-          .strokeBorder(DesignTokens.Colors.hairlineStrong, lineWidth: 1)
-      }
-      .overlay(alignment: .topLeading) {
-        HStack(spacing: 6) {
-          Circle()
-            .fill(DesignTokens.Colors.verifiedTeal)
-            .frame(width: 6, height: 6)
-          Text("Illustrative Rollout Field · G = 8")
-            .font(DesignTokens.Typography.monoLabel)
-            .foregroundStyle(DesignTokens.Colors.textTertiary)
-        }
-        .padding(.horizontal, 12)
-        .padding(.top, 10)
-      }
-      .overlay(alignment: .topTrailing) {
-        HStack(spacing: 12) {
-          legendItem(color: DesignTokens.Colors.negativeCrimson, label: "−A")
-          legendItem(color: DesignTokens.Colors.positiveAmber, label: "+A")
-          legendItem(color: DesignTokens.Colors.verifiedTeal, label: "Pass")
-        }
-        .padding(.horizontal, 12)
-        .padding(.top, 10)
-      }
-      .opacity(appeared ? 1 : 0)
-      .offset(y: appeared || reduceMotion ? 0 : 12)
-
-      VStack(spacing: 10) {
-        Text("On-Device RLVR Microscope")
-          .font(.system(size: 24, weight: .semibold))
+    VStack(alignment: .leading, spacing: 18) {
+      VStack(alignment: .leading, spacing: 6) {
+        Text("Watch Advantages Form Live")
+          .font(.system(size: 26, weight: .bold))
           .foregroundStyle(DesignTokens.Colors.textPrimary)
-          .opacity(appeared ? 1 : 0)
-          .offset(y: appeared || reduceMotion ? 0 : 10)
-
-        Text("Post-train 1.5B–4B language models using GRPO, Dr. GRPO, and DAPO directly in Apple Silicon Unified Memory—with live token entropy and KL drift inspection.")
+        Text("Drag the pass-rate slider to see group advantages and skips respond.")
           .font(.system(size: 13))
           .foregroundStyle(DesignTokens.Colors.textSecondary)
-          .multilineTextAlignment(.center)
-          .frame(maxWidth: 560)
-          .opacity(appeared ? 1 : 0)
-          .offset(y: appeared || reduceMotion ? 0 : 14)
+      }
 
-        HStack(spacing: 10) {
-          ForEach(Array(capabilities.enumerated()), id: \.offset) { idx, item in
-            HStack(spacing: 6) {
-              Image(systemName: item.symbol)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(item.accent)
-                .accessibilityHidden(true)
-              Text(item.title)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(DesignTokens.Colors.textPrimary)
+      ZStack(alignment: .topTrailing) {
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+          .fill(stageSurfaceColor)
+          .overlay {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+              .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
+          }
+
+        AdvantageBarsStage(passes: passes, meanReward: meanReward, isZeroVariance: isZeroVariance)
+          .padding(.horizontal, 22)
+          .padding(.top, 42)
+          .padding(.bottom, 18)
+
+        HStack(spacing: 14) {
+          hudMetric(label: "PASS RATE", value: "\(passes)/8", valueColor: passes == 0 ? DesignTokens.Colors.crimsonText : DesignTokens.Colors.textPrimary)
+          hudMetric(label: "ADVANTAGE", value: hudAdvantageText, valueColor: isZeroVariance ? DesignTokens.Colors.slateText : DesignTokens.Colors.positiveAmber)
+          hudMetric(
+            label: "STATUS",
+            value: isZeroVariance ? "Zero-Var Skip" : "Active",
+            valueColor: isZeroVariance ? DesignTokens.Colors.slateText : DesignTokens.Colors.verifiedTeal
+          )
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(DesignTokens.Colors.instrumentSurface.opacity(0.92), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .padding(.top, 10)
+        .padding(.trailing, 12)
+      }
+      .frame(maxHeight: .infinity)
+
+      HStack(spacing: 16) {
+        Slider(value: $passCount, in: 0...8, step: 1) {
+          Text("Pass count")
+        } minimumValueLabel: {
+          Text("0")
+            .font(DesignTokens.Typography.monoLabel)
+            .monoNumeric()
+            .foregroundStyle(DesignTokens.Colors.textTertiary)
+        } maximumValueLabel: {
+          Text("8")
+            .font(DesignTokens.Typography.monoLabel)
+            .monoNumeric()
+            .foregroundStyle(DesignTokens.Colors.textTertiary)
+        }
+        .labelsHidden()
+        .frame(maxWidth: 260)
+        .tint(DesignTokens.Colors.positiveAmber)
+        .accessibilityLabel("Verified pass count out of 8")
+
+        Spacer()
+
+        HStack(spacing: 6) {
+          ForEach(presets, id: \.count) { preset in
+            let isActive = passes == preset.count
+            Button {
+              withAnimation(springAnim) {
+                passCount = Double(preset.count)
+              }
+            } label: {
+              Text(preset.label)
+                .font(DesignTokens.Typography.monoLabel)
+                .monoNumeric()
+                .foregroundStyle(isActive ? DesignTokens.Colors.textPrimary : DesignTokens.Colors.textSecondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                  isActive ? DesignTokens.Colors.controlWell : DesignTokens.Colors.instrumentSurface,
+                  in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(DesignTokens.Colors.controlWell, in: Capsule(style: .continuous))
-            .overlay {
-              Capsule(style: .continuous)
-                .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
-            }
-            .opacity(appeared ? 1 : 0)
-            .offset(y: appeared || reduceMotion ? 0 : CGFloat(14 + idx * 4))
+            .buttonStyle(.plain)
           }
         }
-        .padding(.top, 4)
       }
     }
-    .padding(.horizontal, 36)
-    .padding(.vertical, 28)
-    .onAppear {
-      if reduceMotion {
-        appeared = true
-      } else {
-        withAnimation(DesignTokens.Motion.crispSpring) {
-          appeared = true
-        }
-      }
-    }
+    .animation(springAnim, value: passes)
   }
 
-  private func legendItem(color: Color, label: String) -> some View {
-    HStack(spacing: 4) {
-      Circle()
-        .fill(color)
-        .frame(width: 6, height: 6)
+  private func hudMetric(label: String, value: String, valueColor: Color) -> some View {
+    HStack(spacing: 5) {
       Text(label)
-        .font(DesignTokens.Typography.monoLabel)
+        .font(.system(size: 9, weight: .medium, design: .monospaced))
+        .tracking(0.6)
         .foregroundStyle(DesignTokens.Colors.textTertiary)
+      Text(value)
+        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+        .monoNumeric()
+        .foregroundStyle(valueColor)
+        .contentTransition(.numericText())
     }
   }
 }
 
-private struct RolloutFieldPreviewCanvas: View {
-  let elapsed: TimeInterval
-
-  private struct LaneSpec {
-    let a0: CGFloat
-    let a1: CGFloat
-    let a2: CGFloat
-    let pass0: Bool
-    let pass1: Bool
-    let pass2: Bool
-    let neutral: Bool
-    let phase: Double
-  }
-
-  private static let laneCount = 8
-  private static let segmentsPerLane = 18
-  private static let amberBase = DesignTokens.Palette.positiveAmber.color
-  private static let crimsonBase = DesignTokens.Palette.negativeCrimson.color
-  private static let tealBase = DesignTokens.Palette.verifiedTeal.color
-  private static let slateBase = DesignTokens.Palette.neutralSlate.color
-  private static let hairlineBase = DesignTokens.Palette.hairline.color
-  private static let wellBase = DesignTokens.Palette.controlWell.color
-
-  private static let specs: [LaneSpec] = [
-    LaneSpec(a0: 0.78, a1: 0.62, a2: 0.86, pass0: true, pass1: true, pass2: true, neutral: false, phase: 0.1),
-    LaneSpec(a0: -0.52, a1: 0.44, a2: -0.30, pass0: false, pass1: true, pass2: false, neutral: false, phase: 0.9),
-    LaneSpec(a0: 0.42, a1: -0.68, a2: 0.56, pass0: true, pass1: false, pass2: true, neutral: false, phase: 1.7),
-    LaneSpec(a0: -0.84, a1: -0.38, a2: -0.62, pass0: false, pass1: false, pass2: false, neutral: false, phase: 2.3),
-    LaneSpec(a0: 0.12, a1: 0.08, a2: 0.06, pass0: false, pass1: false, pass2: false, neutral: true, phase: 3.1),
-    LaneSpec(a0: 0.66, a1: 0.82, a2: 0.34, pass0: true, pass1: true, pass2: true, neutral: false, phase: 3.8),
-    LaneSpec(a0: -0.36, a1: 0.28, a2: 0.72, pass0: false, pass1: true, pass2: true, neutral: false, phase: 4.5),
-    LaneSpec(a0: 0.54, a1: -0.46, a2: -0.74, pass0: true, pass1: false, pass2: false, neutral: false, phase: 5.2),
-  ]
+private struct AdvantageBarsStage: View {
+  let passes: Int
+  let meanReward: Double
+  let isZeroVariance: Bool
 
   var body: some View {
-    Canvas(opaque: false, colorMode: .linear, rendersAsynchronously: true) { context, size in
-      let padX: CGFloat = 24
-      let topPad: CGFloat = 34
-      let bottomPad: CGFloat = 18
-      let innerW = max(1, size.width - padX * 2)
-      let innerH = max(1, size.height - topPad - bottomPad)
-      let centerX = padX + innerW * 0.5
-      let maxHalfW = innerW * 0.42
-      let gap: CGFloat = 6
-      let laneH = max(10, (innerH - gap * CGFloat(Self.laneCount - 1)) / CGFloat(Self.laneCount))
+    GeometryReader { proxy in
+      let w = max(1, proxy.size.width)
+      let labelW: CGFloat = 28
+      let dotW: CGFloat = 18
+      let plotW = max(1, w - labelW - dotW)
+      let centerX = labelW + plotW * 0.5
+      let maxHalf = plotW * 0.44
 
-      // Subtle vertical reference ticks.
-      for tick in [-1.0, -0.5, 0.5, 1.0] {
-        let x = centerX + CGFloat(tick) * maxHalfW
-        var path = Path()
-        path.move(to: CGPoint(x: x, y: topPad - 2))
-        path.addLine(to: CGPoint(x: x, y: size.height - bottomPad + 2))
-        context.stroke(path, with: .color(Self.hairlineBase.opacity(0.45)), lineWidth: 1)
-      }
-
-      // Zero-advantage center axis.
-      var axisPath = Path()
-      axisPath.move(to: CGPoint(x: centerX, y: topPad - 6))
-      axisPath.addLine(to: CGPoint(x: centerX, y: size.height - bottomPad + 6))
-      context.stroke(axisPath, with: .color(DesignTokens.Palette.hairlineStrong.color), lineWidth: 1)
-
-      let cycle = elapsed * 0.34
-      let stepIdx = Int(floor(cycle)) % 3
-      let localPhase = cycle - floor(cycle)
-      let blend = 0.5 - 0.5 * cos(min(1.0, localPhase / 0.55) * .pi)
-
-      for i in 0..<Self.laneCount {
-        let spec = Self.specs[i]
-        let y = topPad + CGFloat(i) * (laneH + gap)
-
-        let fromA: CGFloat
-        let toA: CGFloat
-        let passFlag: Bool
-        switch stepIdx {
-        case 0:
-          fromA = spec.a0; toA = spec.a1; passFlag = blend > 0.5 ? spec.pass1 : spec.pass0
-        case 1:
-          fromA = spec.a1; toA = spec.a2; passFlag = blend > 0.5 ? spec.pass2 : spec.pass1
-        default:
-          fromA = spec.a2; toA = spec.a0; passFlag = blend > 0.5 ? spec.pass0 : spec.pass2
+      ZStack(alignment: .topLeading) {
+        // Subtle vertical reference gridlines.
+        ForEach([-1.0, -0.5, 0.0, 0.5, 1.0], id: \.self) { tick in
+          Rectangle()
+            .fill(tick == 0 ? DesignTokens.Colors.hairlineStrong : DesignTokens.Colors.hairline)
+            .frame(width: 1)
+            .offset(x: centerX + CGFloat(tick) * maxHalf)
         }
 
-        let adv = fromA + (toA - fromA) * CGFloat(blend) + CGFloat(sin(elapsed * 1.4 + spec.phase) * 0.025)
+        VStack(spacing: 8) {
+          ForEach(0..<8, id: \.self) { index in
+            let passed = index < passes
+            let advantage = isZeroVariance ? 0.0 : ((passed ? 1.0 : 0.0) - meanReward)
+            let barW = isZeroVariance ? 34.0 : max(8.0, CGFloat(abs(advantage)) * maxHalf)
+            let barColor = isZeroVariance
+              ? DesignTokens.Colors.neutralSlate.opacity(0.45)
+              : (advantage >= 0 ? DesignTokens.Colors.positiveAmber : DesignTokens.Colors.negativeCrimson)
 
-        // Track well.
-        let trackRect = CGRect(x: padX, y: y, width: innerW, height: laneH)
-        context.fill(Path(roundedRect: trackRect, cornerRadius: 3), with: .color(Self.wellBase.opacity(0.48)))
+            HStack(spacing: 0) {
+              Text("R\(index + 1)")
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .monoNumeric()
+                .foregroundStyle(DesignTokens.Colors.textTertiary)
+                .frame(width: labelW, alignment: .leading)
 
-        let barW = max(6, min(maxHalfW, abs(adv) * maxHalfW))
-        let isPositive = adv >= 0
-        let barX = spec.neutral ? centerX - 18 : (isPositive ? centerX + 2 : centerX - 2 - barW)
-        let drawW = spec.neutral ? 36 : barW
-        let barRect = CGRect(x: barX, y: y + 2, width: drawW, height: max(4, laneH - 4))
-        let fillColor = spec.neutral ? Self.slateBase : (isPositive ? Self.amberBase : Self.crimsonBase)
+              ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                  .fill(DesignTokens.Colors.panelGraphite.opacity(0.55))
+                  .frame(height: 14)
 
-        context.fill(Path(roundedRect: barRect, cornerRadius: 2.5), with: .color(fillColor.opacity(spec.neutral ? 0.55 : 0.78)))
+                RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                  .fill(barColor)
+                  .frame(width: barW, height: 10)
+                  .offset(
+                    x: isZeroVariance
+                      ? plotW * 0.5 - barW * 0.5
+                      : (advantage >= 0 ? plotW * 0.5 + 1.5 : plotW * 0.5 - 1.5 - barW)
+                  )
 
-        // Per-token entropy modulation ticks inside bar.
-        let segW = drawW / CGFloat(Self.segmentsPerLane)
-        if segW >= 2.2 {
-          for s in 0..<Self.segmentsPerLane {
-            let wave = 0.5 + 0.5 * sin(elapsed * 2.1 + spec.phase + Double(s) * 0.62)
-            let alpha = 0.06 + wave * 0.24
-            let sx = barX + CGFloat(s) * segW + 0.5
-            let sRect = CGRect(x: sx, y: y + 3, width: max(1, segW - 1.2), height: max(2, laneH - 6))
-            context.fill(Path(sRect), with: .color(.white.opacity(alpha)))
+                if isZeroVariance {
+                  Text("Skipped")
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .foregroundStyle(DesignTokens.Colors.slateText)
+                    .offset(x: plotW * 0.5 + 26)
+                }
+              }
+              .frame(width: plotW, height: 14)
+
+              Circle()
+                .fill(passed ? DesignTokens.Colors.verifiedTeal : DesignTokens.Colors.neutralSlate.opacity(0.28))
+                .frame(width: 6, height: 6)
+                .frame(width: dotW, alignment: .trailing)
+            }
+            .frame(maxHeight: .infinity)
           }
         }
-
-        // Verified pass marker dot on right rail.
-        let dotRect = CGRect(x: size.width - padX - 8, y: y + (laneH - 5) * 0.5, width: 5, height: 5)
-        context.fill(
-          Path(ellipseIn: dotRect),
-          with: .color(passFlag ? Self.tealBase : Self.slateBase.opacity(0.32))
-        )
       }
     }
   }
 }
 
-// MARK: - Page 2: Interactive Algorithm Comparison
+// MARK: - Page 2: Fix Length Bias & Clip-Higher
 
-private struct OnboardingAlgorithmsPage: View {
+private struct AlgorithmBiasMatrixPage: View {
   @Binding var selectedAlgorithm: AlgorithmVariant
+  @Binding var selectedColumn: Int
   @Namespace private var algoNamespace
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  private struct AlgorithmSpec {
-    let formula: String
-    let lengthRule: String
-    let clipRule: String
-    let badgeText: String
-    let shortCorrectWeight: Double
-    let longWrongWeight: Double
-    let zeroVarWaste: Double
-    let takeaway: String
+  private struct RolloutSampleSpec {
+    let label: String
+    let tokens: Int
+    let passed: Bool
   }
 
-  private var spec: AlgorithmSpec {
+  private let samples: [RolloutSampleSpec] = [
+    RolloutSampleSpec(label: "R1", tokens: 96, passed: true),
+    RolloutSampleSpec(label: "R2", tokens: 144, passed: false),
+    RolloutSampleSpec(label: "R3", tokens: 208, passed: true),
+    RolloutSampleSpec(label: "R4", tokens: 480, passed: false),
+    RolloutSampleSpec(label: "R5", tokens: 128, passed: true),
+    RolloutSampleSpec(label: "R6", tokens: 352, passed: true),
+    RolloutSampleSpec(label: "R7", tokens: 256, passed: false),
+    RolloutSampleSpec(label: "R8", tokens: 512, passed: false),
+  ]
+
+  private var springAnim: Animation {
+    reduceMotion ? .easeInOut(duration: 0.15) : DesignTokens.Motion.crispSpring
+  }
+
+  private func relativeWeight(for sample: RolloutSampleSpec) -> Double {
     switch selectedAlgorithm {
     case .grpo:
-      AlgorithmSpec(
-        formula: "A_i = (r_i - mean(r)) / (std(r) + eps)",
-        lengthRule: "1 / |o_i| per-response norm",
-        clipRule: "Symmetric clip [0.20, 0.20]",
-        badgeText: "Baseline",
-        shortCorrectWeight: 0.92,
-        longWrongWeight: 0.86,
-        zeroVarWaste: 0.68,
-        takeaway: "Use as your control baseline to expose prompt-difficulty weighting and wrong-answer rambling."
-      )
+      // 1/|o_i| per-response norm: short completions dominate per-token weight; long wrong dilute penalty.
+      return min(1.0, 128.0 / Double(sample.tokens))
     case .drGRPO:
-      AlgorithmSpec(
-        formula: "A_i = r_i - mean(r)",
-        lengthRule: "1 / L_max fixed length norm",
-        clipRule: "Symmetric clip [0.20, 0.20]",
-        badgeText: "Recommended Default",
-        shortCorrectWeight: 0.80,
-        longWrongWeight: 0.34,
-        zeroVarWaste: 0.58,
-        takeaway: "Best default for 1.5B–4B runs: eliminates difficulty skew and stops wrong completions from growing."
-      )
+      // Fixed 1/L_max removes length skew evenly across short and long completions.
+      return 0.56
     case .dapo:
-      AlgorithmSpec(
-        formula: "A_i = r_i - mean(r)  ·  global token mean",
-        lengthRule: "Token-level loss averaging",
-        clipRule: "Clip-Higher [0.20, 0.28] + Dynamic Sampling",
-        badgeText: "Exploration + Throughput",
-        shortCorrectWeight: 0.84,
-        longWrongWeight: 0.30,
-        zeroVarWaste: 0.04,
-        takeaway: "Skips zero-variance (0/G, G/G) groups and relaxes the upper clip to preserve policy entropy."
-      )
+      // Token-level averaging + Clip-Higher preserves passing exploration weight; long wrong capped cleanly.
+      return sample.passed ? min(0.95, 0.52 + Double(sample.tokens) / 1400.0) : 0.42
+    }
+  }
+
+  private func note(for sample: RolloutSampleSpec) -> String {
+    switch selectedAlgorithm {
+    case .grpo:
+      return sample.passed ? "1/|o_i| boosts short answers" : "Long wrong diluted per token"
+    case .drGRPO:
+      return "Fixed 1/L_max removes length bias"
+    case .dapo:
+      return sample.passed ? "Clip-Higher 0.28 preserves exploration" : "Token-level loss, 0-var groups skipped"
     }
   }
 
   var body: some View {
-    VStack(spacing: 18) {
-      VStack(spacing: 6) {
-        Text("Three Post-Training Algorithms, One Instrument")
-          .font(.system(size: 22, weight: .semibold))
+    let active = samples[min(samples.count - 1, max(0, selectedColumn))]
+    let activeWeight = relativeWeight(for: active)
+
+    VStack(alignment: .leading, spacing: 18) {
+      VStack(alignment: .leading, spacing: 6) {
+        Text("Fix Length Bias & Clip-Higher")
+          .font(.system(size: 26, weight: .bold))
           .foregroundStyle(DesignTokens.Colors.textPrimary)
-        Text("Switch variants live in the Recipe Inspector and compare gradient scaling behavior directly.")
+        Text("Switch algorithms to inspect gradient weight across short and long rollouts.")
           .font(.system(size: 13))
           .foregroundStyle(DesignTokens.Colors.textSecondary)
+      }
+
+      VStack(spacing: 0) {
+        HStack(alignment: .bottom, spacing: 12) {
+          ForEach(Array(samples.enumerated()), id: \.offset) { idx, sample in
+            let isSelected = idx == selectedColumn
+            let weight = relativeWeight(for: sample)
+            let activeCells = max(1, Int((weight * 8.0).rounded()))
+            let cellTint: Color = {
+              if sample.passed {
+                return selectedAlgorithm == .dapo ? DesignTokens.Colors.positiveAmber : DesignTokens.Colors.verifiedTeal
+              }
+              return DesignTokens.Colors.negativeCrimson
+            }()
+
+            Button {
+              withAnimation(springAnim) {
+                selectedColumn = idx
+              }
+            } label: {
+              VStack(spacing: 6) {
+                VStack(spacing: 4) {
+                  ForEach((0..<8).reversed(), id: \.self) { row in
+                    let isLit = row < activeCells
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                      .fill(isLit ? cellTint.opacity(0.32 + Double(row + 1) * 0.08) : DesignTokens.Colors.panelGraphite.opacity(0.5))
+                      .frame(height: 18)
+                  }
+                }
+
+                VStack(spacing: 1) {
+                  Text(sample.label)
+                    .font(.system(size: 11, weight: isSelected ? .semibold : .medium, design: .monospaced))
+                    .foregroundStyle(isSelected ? DesignTokens.Colors.textPrimary : DesignTokens.Colors.textSecondary)
+                  Text("\(sample.tokens)")
+                    .font(.system(size: 9, design: .monospaced))
+                    .monoNumeric()
+                    .foregroundStyle(DesignTokens.Colors.textTertiary)
+                }
+
+                Rectangle()
+                  .fill(isSelected ? DesignTokens.Colors.positiveAmber : Color.clear)
+                  .frame(width: 24, height: 2)
+              }
+              .padding(.horizontal, 6)
+              .padding(.top, 10)
+              .padding(.bottom, 6)
+              .frame(maxWidth: .infinity)
+              .background(
+                isSelected ? DesignTokens.Colors.controlWell.opacity(0.55) : Color.clear,
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+              )
+              .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(sample.label), \(sample.passed ? "Pass" : "Wrong"), \(sample.tokens) tokens")
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+          }
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 16)
+        .padding(.bottom, 10)
+
+        Divider()
+          .overlay(DesignTokens.Colors.hairline)
+
+        HStack(spacing: 12) {
+          Text("\(active.label) · \(active.passed ? "Pass" : "Wrong") (\(active.tokens) tok)")
+            .font(DesignTokens.Typography.monoLabel)
+            .monoNumeric()
+            .foregroundStyle(active.passed ? DesignTokens.Colors.verifiedTeal : DesignTokens.Colors.crimsonText)
+            .contentTransition(.numericText())
+
+          Spacer()
+
+          Text(String(format: "Grad Weight %.2f×", activeWeight))
+            .font(DesignTokens.Typography.monoLabel)
+            .monoNumeric()
+            .foregroundStyle(DesignTokens.Colors.textPrimary)
+            .contentTransition(.numericText())
+
+          Text("·")
+            .foregroundStyle(DesignTokens.Colors.textTertiary)
+
+          Text(note(for: active))
+            .font(.system(size: 11))
+            .foregroundStyle(DesignTokens.Colors.textSecondary)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+      }
+      .frame(maxHeight: .infinity)
+      .background(stageSurfaceColor, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+      .overlay {
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+          .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
       }
 
       HStack(spacing: 4) {
         ForEach(AlgorithmVariant.allCases) { variant in
           let isSelected = selectedAlgorithm == variant
           Button {
-            withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : DesignTokens.Motion.crispSpring) {
+            withAnimation(springAnim) {
               selectedAlgorithm = variant
             }
           } label: {
@@ -608,11 +649,7 @@ private struct OnboardingAlgorithmsPage: View {
                 if isSelected {
                   RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(DesignTokens.Colors.controlWell)
-                    .overlay {
-                      RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .strokeBorder(DesignTokens.Colors.positiveAmber.opacity(0.65), lineWidth: 1)
-                    }
-                    .matchedGeometryEffect(id: "algo-switch-pill", in: algoNamespace)
+                    .matchedGeometryEffect(id: "algo-flat-pill", in: algoNamespace)
                 }
               }
               .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -621,177 +658,297 @@ private struct OnboardingAlgorithmsPage: View {
           .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
       }
-      .padding(4)
+      .padding(3)
       .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
       .overlay {
         RoundedRectangle(cornerRadius: 8, style: .continuous)
           .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
       }
+    }
+  }
+}
 
-      VStack(alignment: .leading, spacing: 14) {
-        HStack {
-          Text(spec.formula)
-            .font(DesignTokens.Typography.monoReadout)
-            .foregroundStyle(DesignTokens.Colors.textPrimary)
-            .contentTransition(.numericText())
-          Spacer()
-          Text(spec.badgeText)
-            .font(DesignTokens.Typography.monoLabel)
-            .foregroundStyle(selectedAlgorithm == .drGRPO ? DesignTokens.Colors.verifiedTeal : DesignTokens.Colors.positiveAmber)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(DesignTokens.Colors.controlWell, in: Capsule(style: .continuous))
-            .overlay {
-              Capsule(style: .continuous)
-                .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
+// MARK: - Page 3: Inspect Every Token in Memory
+
+private struct TokenScrubPage: View {
+  @Binding var scrubIndex: Int
+
+  private struct ScrubToken {
+    let text: String
+    let entropy: Double
+    let logprob: Double
+    let advantage: Double
+    let kl: Double
+    let isTransition: Bool
+  }
+
+  private static let traceTokens: [ScrubToken] = {
+    let sampleLexicon = [
+      "<think>", "Let", "us", "factor", "x^2", "-", "5x", "+", "6", "=", "0", ".",
+      "Find", "two", "roots", "whose", "sum", "is", "5", "and", "product", "is", "6", ".",
+      "Pairs:", "(1,6)", "(2,3)", "->", "2+3=5", ",", "2*3=6", ".",
+      "So", "(x-2)", "(x-3)", "=", "0", "gives", "x=2", "or", "x=3", "</think>",
+      "\\boxed{", "2", ",", "3", "}", "\n",
+      "Check:", "4", "-", "10", "+", "6", "=", "0", ".", "Exact", "match", "verified", ".", "Done", ".", "EOS",
+    ]
+    return (0..<sampleLexicon.count).map { i in
+      let x = Double(i) / Double(max(1, sampleLexicon.count - 1))
+      // Reasoning transition peak around index 41–42 (</think> -> \boxed{).
+      let distPeak = (Double(i) - 42.0) / 5.5
+      let peak = exp(-(distPeak * distPeak))
+      let earlyPeak = exp(-pow((Double(i) - 16.0) / 7.0, 2.0)) * 0.48
+      let ent = min(2.4, max(0.14, 0.28 + earlyPeak + peak * 1.56 + 0.08 * sin(Double(i) * 0.9)))
+      let lp = max(-4.0, -ent * 0.92 - 0.06)
+      let adv = i >= 41 && i <= 46 ? 0.68 : (i >= 14 && i <= 30 ? 0.42 : 0.25 - 0.08 * cos(x * .pi * 2.0))
+      let kl = max(0.002, 0.012 + peak * 0.084 + earlyPeak * 0.025)
+      let isTrans = i == 0 || i == 41 || i == 42 || i == 46
+      return ScrubToken(text: sampleLexicon[i], entropy: ent, logprob: lp, advantage: adv, kl: kl, isTransition: isTrans)
+    }
+  }()
+
+  private var clampedIndex: Int {
+    min(Self.traceTokens.count - 1, max(0, scrubIndex))
+  }
+
+  private var activeToken: ScrubToken {
+    Self.traceTokens[clampedIndex]
+  }
+
+  var body: some View {
+    let token = activeToken
+    let normX = CGFloat(clampedIndex) / CGFloat(max(1, Self.traceTokens.count - 1))
+
+    VStack(alignment: .leading, spacing: 18) {
+      VStack(alignment: .leading, spacing: 6) {
+        Text("Inspect Every Token in Memory")
+          .font(.system(size: 26, weight: .bold))
+          .foregroundStyle(DesignTokens.Colors.textPrimary)
+        Text("Scrub the entropy ribbon to inspect per-token policy shifts.")
+          .font(.system(size: 13))
+          .foregroundStyle(DesignTokens.Colors.textSecondary)
+      }
+
+      VStack(spacing: 18) {
+        GeometryReader { proxy in
+          let w = max(1, proxy.size.width)
+          let h = max(1, proxy.size.height)
+          let padX: CGFloat = 20
+          let plotW = max(1, w - padX * 2)
+          let scrubX = padX + normX * plotW
+          let badgeX = min(max(scrubX, 86), w - 86)
+
+          ZStack(alignment: .topLeading) {
+            Canvas(opaque: false, colorMode: .linear, rendersAsynchronously: false) { context, size in
+              let chartW = max(1, size.width - padX * 2)
+              let topPad: CGFloat = 42
+              let bottomPad: CGFloat = 16
+              let chartH = max(1, size.height - topPad - bottomPad)
+              let maxE: CGFloat = 2.4
+
+              // Faint horizontal gridlines.
+              for step in 0...3 {
+                let gy = topPad + chartH * (CGFloat(step) / 3.0)
+                var gPath = Path()
+                gPath.move(to: CGPoint(x: padX, y: gy))
+                gPath.addLine(to: CGPoint(x: padX + chartW, y: gy))
+                context.stroke(gPath, with: .color(DesignTokens.Palette.hairline.color), lineWidth: 1)
+              }
+
+              // Entropy curve path + subtle vertical fill.
+              var linePath = Path()
+              var fillPath = Path()
+              let count = Self.traceTokens.count
+              for i in 0..<count {
+                let px = padX + (CGFloat(i) / CGFloat(count - 1)) * chartW
+                let py = topPad + chartH * (1.0 - CGFloat(Self.traceTokens[i].entropy) / maxE)
+                if i == 0 {
+                  linePath.move(to: CGPoint(x: px, y: py))
+                  fillPath.move(to: CGPoint(x: px, y: topPad + chartH))
+                  fillPath.addLine(to: CGPoint(x: px, y: py))
+                } else {
+                  linePath.addLine(to: CGPoint(x: px, y: py))
+                  fillPath.addLine(to: CGPoint(x: px, y: py))
+                }
+              }
+              fillPath.addLine(to: CGPoint(x: padX + chartW, y: topPad + chartH))
+              fillPath.closeSubpath()
+
+              context.fill(fillPath, with: .color(DesignTokens.Palette.verifiedTeal.color.opacity(0.10)))
+              context.stroke(linePath, with: .color(DesignTokens.Palette.verifiedTeal.color), lineWidth: 2)
+
+              // Highlight reasoning transition peak in Signal Amber.
+              var peakPath = Path()
+              for i in 37...47 where i < count {
+                let px = padX + (CGFloat(i) / CGFloat(count - 1)) * chartW
+                let py = topPad + chartH * (1.0 - CGFloat(Self.traceTokens[i].entropy) / maxE)
+                if i == 37 {
+                  peakPath.move(to: CGPoint(x: px, y: py))
+                } else {
+                  peakPath.addLine(to: CGPoint(x: px, y: py))
+                }
+              }
+              context.stroke(peakPath, with: .color(DesignTokens.Palette.positiveAmber.color), lineWidth: 2.5)
+
+              // Vertical scrub hairline + active node dot.
+              let activeX = padX + (CGFloat(clampedIndex) / CGFloat(count - 1)) * chartW
+              let activeY = topPad + chartH * (1.0 - CGFloat(Self.traceTokens[clampedIndex].entropy) / maxE)
+              var scrubLine = Path()
+              scrubLine.move(to: CGPoint(x: activeX, y: topPad - 8))
+              scrubLine.addLine(to: CGPoint(x: activeX, y: topPad + chartH + 4))
+              context.stroke(scrubLine, with: .color(DesignTokens.Palette.textPrimary.color.opacity(0.45)), lineWidth: 1)
+
+              let dotColor = Self.traceTokens[clampedIndex].isTransition
+                ? DesignTokens.Palette.positiveAmber.color
+                : DesignTokens.Palette.verifiedTeal.color
+              context.fill(Path(ellipseIn: CGRect(x: activeX - 4, y: activeY - 4, width: 8, height: 8)), with: .color(dotColor))
             }
-        }
 
-        HStack(spacing: 8) {
-          ruleChip(symbol: "ruler", text: spec.lengthRule)
-          ruleChip(symbol: "slider.horizontal.3", text: spec.clipRule)
+            HStack(spacing: 6) {
+              Text("#\(clampedIndex)")
+                .foregroundStyle(DesignTokens.Colors.textTertiary)
+              Text("\"\(token.text)\"")
+                .foregroundStyle(token.isTransition ? DesignTokens.Colors.positiveAmber : DesignTokens.Colors.textPrimary)
+              Text(String(format: "H %.2f", token.entropy))
+                .foregroundStyle(DesignTokens.Colors.verifiedTeal)
+            }
+            .font(.system(size: 11, weight: .medium, design: .monospaced))
+            .monoNumeric()
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(DesignTokens.Colors.controlWell, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .position(x: badgeX, y: 18)
+          }
+          .contentShape(Rectangle())
+          .gesture(
+            DragGesture(minimumDistance: 0)
+              .onChanged { value in
+                updateScrub(x: value.location.x, width: w, padX: padX)
+              }
+          )
+          .onContinuousHover { phase in
+            if case .active(let loc) = phase {
+              updateScrub(x: loc.x, width: w, padX: padX)
+            }
+          }
+          .frame(height: h)
         }
+        .frame(maxHeight: .infinity)
 
         Divider()
           .overlay(DesignTokens.Colors.hairline)
+          .padding(.horizontal, 20)
 
-        VStack(alignment: .leading, spacing: 10) {
-          Text("Relative Gradient Weight & Compute Profile (Illustrative)")
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(DesignTokens.Colors.textTertiary)
-
-          gradientBarRow(
-            label: "Short Correct",
-            value: spec.shortCorrectWeight,
-            tint: DesignTokens.Colors.verifiedTeal,
-            readout: String(format: "%.0f%%", spec.shortCorrectWeight * 100)
+        VStack(spacing: 10) {
+          metricBar(
+            label: "Log-Prob",
+            value: min(1.0, max(0.0, (token.logprob + 4.0) / 4.0)),
+            readout: String(format: "%.2f", token.logprob),
+            tint: DesignTokens.Colors.neutralSlate
           )
-          gradientBarRow(
-            label: "Long Wrong",
-            value: spec.longWrongWeight,
-            tint: spec.longWrongWeight > 0.6 ? DesignTokens.Colors.negativeCrimson : DesignTokens.Colors.positiveAmber,
-            readout: String(format: "%.0f%%", spec.longWrongWeight * 100)
+          metricBar(
+            label: "Entropy",
+            value: min(1.0, token.entropy / 2.4),
+            readout: String(format: "%.2f", token.entropy),
+            tint: DesignTokens.Colors.verifiedTeal
           )
-          gradientBarRow(
-            label: "Zero-Var Group",
-            value: spec.zeroVarWaste,
-            tint: spec.zeroVarWaste < 0.2 ? DesignTokens.Colors.verifiedTeal : DesignTokens.Colors.neutralSlate,
-            readout: spec.zeroVarWaste < 0.2 ? "Skipped" : String(format: "%.0f%%", spec.zeroVarWaste * 100)
+          metricBar(
+            label: "Advantage (+A)",
+            value: min(1.0, max(0.0, token.advantage)),
+            readout: String(format: "%+.2f", token.advantage),
+            tint: DesignTokens.Colors.positiveAmber
+          )
+          metricBar(
+            label: "KL (k3)",
+            value: min(1.0, token.kl / 0.12),
+            readout: String(format: "%.3f", token.kl),
+            tint: token.kl > 0.06 ? DesignTokens.Colors.negativeCrimson : DesignTokens.Colors.verifiedTeal
           )
         }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 16)
       }
-      .padding(18)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+      .background(stageSurfaceColor, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
       .overlay {
         RoundedRectangle(cornerRadius: 10, style: .continuous)
           .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
       }
-
-      HStack(spacing: 8) {
-        Image(systemName: "arrow.right.circle")
-          .font(.system(size: 12))
-          .foregroundStyle(DesignTokens.Colors.positiveAmber)
-          .accessibilityHidden(true)
-        Text(spec.takeaway)
-          .font(.system(size: 12))
-          .foregroundStyle(DesignTokens.Colors.textSecondary)
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-    }
-    .padding(.horizontal, 40)
-    .padding(.vertical, 24)
-  }
-
-  private func ruleChip(symbol: String, text: String) -> some View {
-    HStack(spacing: 5) {
-      Image(systemName: symbol)
-        .font(.system(size: 10, weight: .semibold))
-        .foregroundStyle(DesignTokens.Colors.textSecondary)
-        .accessibilityHidden(true)
-      Text(text)
-        .font(DesignTokens.Typography.monoLabel)
-        .foregroundStyle(DesignTokens.Colors.textSecondary)
-        .contentTransition(.numericText())
-    }
-    .padding(.horizontal, 9)
-    .padding(.vertical, 4)
-    .background(DesignTokens.Colors.panelGraphite, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-    .overlay {
-      RoundedRectangle(cornerRadius: 6, style: .continuous)
-        .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
     }
   }
 
-  private func gradientBarRow(label: String, value: Double, tint: Color, readout: String) -> some View {
+  private func updateScrub(x: CGFloat, width: CGFloat, padX: CGFloat) {
+    let plotW = max(1, width - padX * 2)
+    let ratio = min(1, max(0, (x - padX) / plotW))
+    let next = Int((ratio * CGFloat(Self.traceTokens.count - 1)).rounded())
+    if next != scrubIndex {
+      scrubIndex = next
+    }
+  }
+
+  private func metricBar(label: String, value: Double, readout: String, tint: Color) -> some View {
     HStack(spacing: 12) {
       Text(label)
-        .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(DesignTokens.Colors.textPrimary)
-        .frame(width: 112, alignment: .leading)
+        .font(.system(size: 11, weight: .medium))
+        .foregroundStyle(DesignTokens.Colors.textSecondary)
+        .frame(width: 96, alignment: .leading)
 
       GeometryReader { proxy in
         ZStack(alignment: .leading) {
-          RoundedRectangle(cornerRadius: 4, style: .continuous)
-            .fill(DesignTokens.Colors.controlWell)
-          RoundedRectangle(cornerRadius: 4, style: .continuous)
+          RoundedRectangle(cornerRadius: 3, style: .continuous)
+            .fill(DesignTokens.Colors.panelGraphite)
+          RoundedRectangle(cornerRadius: 3, style: .continuous)
             .fill(tint)
             .frame(width: max(4, proxy.size.width * value))
         }
       }
-      .frame(height: 10)
+      .frame(height: 6)
 
       Text(readout)
         .font(DesignTokens.Typography.monoLabel)
         .monoNumeric()
-        .foregroundStyle(DesignTokens.Colors.textSecondary)
+        .foregroundStyle(DesignTokens.Colors.textPrimary)
         .frame(width: 54, alignment: .trailing)
         .contentTransition(.numericText())
     }
   }
 }
 
-// MARK: - Page 3: Live Apple Silicon & MLX Verification
+// MARK: - Page 4: Your Lab Is Ready
 
-private struct OnboardingHardwarePage: View {
+private struct LabReadyPage: View {
   let probeReport: PythonEnvironmentReport?
   let metalSummary: MetalDeviceSummary
   let isProbing: Bool
+  @Binding var selectedPresetID: String
   let onRunProbe: () -> Void
   let onChoosePython: () -> Void
 
+  @Namespace private var presetNamespace
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var revealed = false
 
-  private var readinessBadge: (title: String, symbol: String, color: Color) {
-    guard let report = probeReport else {
-      return (isProbing ? "Probing…" : "Pending Probe", "clock", DesignTokens.Colors.textSecondary)
-    }
-    if report.isReadyForTraining {
-      return ("Environment Ready", "checkmark.circle.fill", DesignTokens.Colors.verifiedTeal)
-    }
-    if !report.pythonExists || !report.hasRequiredPackages || !report.hardware.isAppleSilicon {
-      return ("Setup Required", "exclamationmark.triangle.fill", DesignTokens.Colors.crimsonText)
-    }
-    return ("Action Needed", "exclamationmark.circle.fill", DesignTokens.Colors.positiveAmber)
+  private let shortLabels: [String: String] = [
+    OnboardingStarterPreset.fastSmokeTest.id: "Fast Math",
+    OnboardingStarterPreset.reasoningModelLab.id: "Reasoning",
+    OnboardingStarterPreset.dapoCodeAndSQL.id: "DAPO Code",
+  ]
+
+  private var selectedPreset: OnboardingStarterPreset {
+    OnboardingStarterPreset.all.first(where: { $0.id == selectedPresetID }) ?? .fastSmokeTest
   }
 
-  private var chipValueText: String {
-    guard let report = probeReport else { return isProbing ? "Detecting…" : "Not probed" }
-    let memGiB = String(format: "%.1f GiB Unified", report.hardware.physicalMemoryGiB)
-    return "\(report.hardware.chipName) · \(memGiB)"
+  private var chipDetail: String {
+    guard let report = probeReport else { return isProbing ? "Probing hardware…" : "Not probed" }
+    let unified = String(format: "%.1f GiB Unified", report.hardware.physicalMemoryGiB)
+    if metalSummary.isAvailable {
+      let metal = MemorySnapshot.formatGiB(metalSummary.recommendedMaxWorkingSetBytes, decimals: 2)
+      return "\(report.hardware.chipName) · \(unified) · \(metal) Metal"
+    }
+    return "\(report.hardware.chipName) · \(unified)"
   }
 
-  private var metalValueText: String {
-    guard metalSummary.isAvailable else { return "Metal device unavailable" }
-    let wsGiB = MemorySnapshot.formatGiB(metalSummary.recommendedMaxWorkingSetBytes, decimals: 2)
-    return "\(metalSummary.deviceName) · \(wsGiB) Working Set"
-  }
-
-  private var pythonValueText: String {
-    guard let report = probeReport else { return isProbing ? "Inspecting environment…" : "Not probed" }
-    guard report.pythonExists else { return "Executable missing" }
-    let ver = report.pythonVersion.map { "v\($0)" } ?? "Unknown version"
+  private var pythonDetail: String {
+    guard let report = probeReport else { return isProbing ? "Inspecting runtime…" : "Not probed" }
+    guard report.pythonExists else { return "Python executable not found" }
+    let ver = report.pythonVersion.map { "v\($0)" } ?? "Unknown"
     let installed = report.packages.filter { $0.isRequired && $0.isSatisfied }.map(\.name)
     let missing = report.packages.filter { $0.isRequired && !$0.isSatisfied }.map(\.name)
     if missing.isEmpty {
@@ -800,25 +957,119 @@ private struct OnboardingHardwarePage: View {
     return "\(ver) · Missing: \(missing.joined(separator: ", "))"
   }
 
-  private var modelsValueText: String {
-    guard let report = probeReport else { return isProbing ? "Scanning cache…" : "Not probed" }
+  private var modelsDetail: String {
+    guard let report = probeReport else { return isProbing ? "Scanning Hugging Face cache…" : "Not probed" }
     let count = report.cachedModels.count
-    guard count > 0 else { return "0 cached models found" }
-    let featured = report.cachedModels.first(where: \.isStarterDefault)?.modelID ?? report.cachedModels[0].modelID
-    return "\(count) cached · \(featured)"
+    guard count > 0 else { return "No cached models found" }
+    let shortNames = report.cachedModels.prefix(2).map { model in
+      model.modelID.split(separator: "/").last.map(String.init) ?? model.modelID
+    }
+    return "\(shortNames.joined(separator: ", ")) (\(count) total)"
+  }
+
+  private var presetSummaryLine: String {
+    let model = selectedPreset.resolvedModelID(cachedModels: probeReport?.cachedModels ?? [])
+    let shortModel = model.split(separator: "/").last.map(String.init) ?? model
+    return "\(shortModel) · \(selectedPreset.algorithm.shortLabel) · G=\(selectedPreset.groupSize) · L=\(selectedPreset.maxCompletionTokens) · \(selectedPreset.totalSteps) steps"
   }
 
   var body: some View {
-    VStack(spacing: 18) {
-      HStack(alignment: .center) {
-        VStack(alignment: .leading, spacing: 4) {
-          Text("Live Apple Silicon & MLX Verification")
-            .font(.system(size: 22, weight: .semibold))
-            .foregroundStyle(DesignTokens.Colors.textPrimary)
-          Text("Every metric below is probed directly from this Mac and your local Python environment.")
-            .font(.system(size: 13))
+    VStack(alignment: .leading, spacing: 20) {
+      VStack(alignment: .leading, spacing: 6) {
+        Text("Your Lab Is Ready")
+          .font(.system(size: 26, weight: .bold))
+          .foregroundStyle(DesignTokens.Colors.textPrimary)
+        Text("Apple Silicon, MLX runtime, and cached local models verified.")
+          .font(.system(size: 13))
+          .foregroundStyle(DesignTokens.Colors.textSecondary)
+      }
+
+      VStack(spacing: 0) {
+        statusRow(
+          title: "Chip & Memory",
+          detail: chipDetail,
+          badge: statusBadge(ok: (probeReport?.hardware.isAppleSilicon ?? false) && metalSummary.isAvailable)
+        )
+        rowDivider
+        statusRow(
+          title: "Python & MLX Runtime",
+          detail: pythonDetail,
+          badge: statusBadge(ok: (probeReport?.pythonExists ?? false) && (probeReport?.hasRequiredPackages ?? false)),
+          action: {
+            if let r = probeReport, !r.pythonExists || !r.hasRequiredPackages {
+              return AnyView(
+                Button("Choose…", action: onChoosePython)
+                  .buttonStyle(.bordered)
+                  .controlSize(.small)
+              )
+            }
+            return nil
+          }()
+        )
+        rowDivider
+        statusRow(
+          title: "Cached Local Models",
+          detail: modelsDetail,
+          badge: statusBadge(ok: !(probeReport?.cachedModels.isEmpty ?? true), warnWhenFalse: true)
+        )
+        rowDivider
+        VStack(alignment: .leading, spacing: 8) {
+          HStack(spacing: 12) {
+            Text("Starter Preset")
+              .font(.system(size: 13, weight: .semibold))
+              .foregroundStyle(DesignTokens.Colors.textPrimary)
+            Spacer()
+            HStack(spacing: 3) {
+              ForEach(OnboardingStarterPreset.all) { preset in
+                let isSelected = selectedPresetID == preset.id
+                Button {
+                  withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : DesignTokens.Motion.crispSpring) {
+                    selectedPresetID = preset.id
+                  }
+                } label: {
+                  Text(shortLabels[preset.id] ?? preset.title)
+                    .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? DesignTokens.Colors.textPrimary : DesignTokens.Colors.textSecondary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .background {
+                      if isSelected {
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                          .fill(DesignTokens.Colors.controlWell)
+                          .matchedGeometryEffect(id: "ready-preset-pill", in: presetNamespace)
+                      }
+                    }
+                    .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+              }
+            }
+            .padding(3)
+            .background(DesignTokens.Colors.panelGraphite, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .overlay {
+              RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
+            }
+          }
+
+          Text(presetSummaryLine)
+            .font(DesignTokens.Typography.monoLabel)
+            .monoNumeric()
             .foregroundStyle(DesignTokens.Colors.textSecondary)
+            .lineLimit(1)
+            .truncationMode(.middle)
         }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
+      }
+      .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+      .overlay {
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+          .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
+      }
+
+      HStack {
         Spacer()
         Button {
           onRunProbe()
@@ -829,110 +1080,26 @@ private struct OnboardingHardwarePage: View {
                 .controlSize(.small)
             } else {
               Image(systemName: "arrow.clockwise")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 11, weight: .medium))
             }
-            Text("Re-Probe")
+            Text("Re-Probe Environment")
               .font(.system(size: 12, weight: .medium))
           }
+          .foregroundStyle(DesignTokens.Colors.textSecondary)
+          .padding(.horizontal, 12)
+          .padding(.vertical, 6)
+          .contentShape(Rectangle())
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.plain)
         .disabled(isProbing)
-      }
-
-      HStack(spacing: 8) {
-        Image(systemName: readinessBadge.symbol)
-          .font(.system(size: 13, weight: .semibold))
-          .foregroundStyle(readinessBadge.color)
-          .accessibilityHidden(true)
-        Text(readinessBadge.title)
-          .font(.system(size: 12, weight: .semibold))
-          .foregroundStyle(readinessBadge.color)
         Spacer()
-        if let report = probeReport, let uv = report.uvPath {
-          Text(uv)
-            .font(DesignTokens.Typography.monoLabel)
-            .foregroundStyle(DesignTokens.Colors.textTertiary)
-            .lineLimit(1)
-            .truncationMode(.middle)
-        }
-      }
-      .padding(.horizontal, 14)
-      .padding(.vertical, 9)
-      .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-      .overlay {
-        RoundedRectangle(cornerRadius: 8, style: .continuous)
-          .strokeBorder(readinessBadge.color.opacity(0.35), lineWidth: 1)
-      }
-
-      VStack(spacing: 0) {
-        probeRow(
-          index: 0,
-          symbol: "cpu",
-          title: "Chip & Unified Memory",
-          detail: chipValueText,
-          status: probeReport.map { $0.hardware.isAppleSilicon ? .ok : .error } ?? .pending
-        )
-        rowDivider
-        probeRow(
-          index: 1,
-          symbol: "memorychip",
-          title: "Metal Device & Working Set",
-          detail: metalValueText,
-          status: metalSummary.isAvailable ? .ok : .error
-        )
-        rowDivider
-        probeRow(
-          index: 2,
-          symbol: "terminal",
-          title: "Python & MLX Packages",
-          detail: pythonValueText,
-          status: {
-            guard let r = probeReport else { return .pending }
-            return (r.pythonExists && r.hasRequiredPackages) ? .ok : .error
-          }(),
-          trailingAction: {
-            if let r = probeReport, !r.pythonExists || !r.hasRequiredPackages {
-              return AnyView(
-                Button("Choose Python…", action: onChoosePython)
-                  .buttonStyle(.bordered)
-                  .controlSize(.small)
-              )
-            }
-            return nil
-          }()
-        )
-        rowDivider
-        probeRow(
-          index: 3,
-          symbol: "internaldrive",
-          title: "Cached Local Models",
-          detail: modelsValueText,
-          status: {
-            guard let r = probeReport else { return .pending }
-            return r.cachedModels.isEmpty ? .warning : .ok
-          }()
-        )
-      }
-      .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-      .overlay {
-        RoundedRectangle(cornerRadius: 10, style: .continuous)
-          .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
       }
 
       Spacer(minLength: 0)
     }
-    .padding(.horizontal, 40)
-    .padding(.vertical, 24)
     .task {
       if probeReport == nil && !isProbing {
         onRunProbe()
-      }
-      if reduceMotion {
-        revealed = true
-      } else {
-        withAnimation(DesignTokens.Motion.crispSpring) {
-          revealed = true
-        }
       }
     }
   }
@@ -940,53 +1107,32 @@ private struct OnboardingHardwarePage: View {
   private var rowDivider: some View {
     Divider()
       .overlay(DesignTokens.Colors.hairline)
-      .padding(.horizontal, 14)
+      .padding(.horizontal, 20)
   }
 
-  private enum RowStatus {
-    case pending
-    case ok
-    case warning
-    case error
-
-    var color: Color {
-      switch self {
-      case .pending: DesignTokens.Colors.textTertiary
-      case .ok: DesignTokens.Colors.verifiedTeal
-      case .warning: DesignTokens.Colors.positiveAmber
-      case .error: DesignTokens.Colors.crimsonText
-      }
+  private func statusBadge(ok: Bool, warnWhenFalse: Bool = false) -> (text: String, symbol: String, color: Color) {
+    guard probeReport != nil else {
+      return (isProbing ? "Probing" : "Pending", "clock", DesignTokens.Colors.textTertiary)
     }
-
-    var symbol: String {
-      switch self {
-      case .pending: "circle.dotted"
-      case .ok: "checkmark.circle.fill"
-      case .warning: "exclamationmark.triangle.fill"
-      case .error: "xmark.circle.fill"
-      }
+    if ok {
+      return ("Ready", "checkmark", DesignTokens.Colors.verifiedTeal)
     }
+    if warnWhenFalse {
+      return ("Missing", "exclamationmark.triangle.fill", DesignTokens.Colors.positiveAmber)
+    }
+    return ("Action Needed", "exclamationmark.triangle.fill", DesignTokens.Colors.positiveAmber)
   }
 
-  private func probeRow(
-    index: Int,
-    symbol: String,
+  private func statusRow(
     title: String,
     detail: String,
-    status: RowStatus,
-    trailingAction: AnyView? = nil
+    badge: (text: String, symbol: String, color: Color),
+    action: AnyView? = nil
   ) -> some View {
-    HStack(spacing: 12) {
-      Image(systemName: symbol)
-        .font(.system(size: 13, weight: .semibold))
-        .foregroundStyle(DesignTokens.Colors.textSecondary)
-        .frame(width: 24, height: 24)
-        .background(DesignTokens.Colors.panelGraphite, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .accessibilityHidden(true)
-
-      VStack(alignment: .leading, spacing: 2) {
+    HStack(spacing: 14) {
+      VStack(alignment: .leading, spacing: 3) {
         Text(title)
-          .font(.system(size: 12, weight: .semibold))
+          .font(.system(size: 13, weight: .semibold))
           .foregroundStyle(DesignTokens.Colors.textPrimary)
         Text(detail)
           .font(DesignTokens.Typography.monoLabel)
@@ -996,149 +1142,22 @@ private struct OnboardingHardwarePage: View {
           .truncationMode(.middle)
       }
 
-      Spacer(minLength: 8)
+      Spacer(minLength: 12)
 
-      if let trailingAction {
-        trailingAction
+      if let action {
+        action
       }
 
-      Image(systemName: status.symbol)
-        .font(.system(size: 14, weight: .semibold))
-        .foregroundStyle(status.color)
-        .accessibilityLabel(
-          status == .ok ? "Verified" : (status == .warning ? "Warning" : (status == .error ? "Error" : "Pending"))
-        )
+      HStack(spacing: 5) {
+        Image(systemName: badge.symbol)
+          .font(.system(size: 10, weight: .bold))
+          .accessibilityHidden(true)
+        Text(badge.text)
+          .font(.system(size: 11, weight: .semibold))
+      }
+      .foregroundStyle(badge.color)
     }
-    .padding(.horizontal, 14)
-    .padding(.vertical, 13)
-    .opacity(revealed ? 1 : 0)
-    .offset(y: revealed || reduceMotion ? 0 : CGFloat(8 + index * 3))
-  }
-}
-
-// MARK: - Page 4: Starter Recipe Picker
-
-private struct OnboardingStarterPresetPage: View {
-  let cachedModels: [CachedModelInfo]
-  @Binding var selectedPresetID: String
-  let currentRecipe: RLVRRecipe
-
-  @Namespace private var presetNamespace
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-  var body: some View {
-    VStack(spacing: 18) {
-      VStack(spacing: 4) {
-        Text("Choose a Starter Recipe & Launch")
-          .font(.system(size: 22, weight: .semibold))
-          .foregroundStyle(DesignTokens.Colors.textPrimary)
-        Text("Selecting a preset updates your active recipe when you click Start Experimenting.")
-          .font(.system(size: 13))
-          .foregroundStyle(DesignTokens.Colors.textSecondary)
-      }
-
-      VStack(spacing: 10) {
-        ForEach(OnboardingStarterPreset.all) { preset in
-          let isSelected = selectedPresetID == preset.id
-          let resolvedModel = preset.resolvedModelID(cachedModels: cachedModels)
-          let isFallback = resolvedModel != preset.preferredModelID
-
-          Button {
-            withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : DesignTokens.Motion.crispSpring) {
-              selectedPresetID = preset.id
-            }
-          } label: {
-            HStack(alignment: .top, spacing: 14) {
-              Image(systemName: preset.systemImage)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(isSelected ? DesignTokens.Colors.positiveAmber : DesignTokens.Colors.textSecondary)
-                .frame(width: 30, height: 30)
-                .background(DesignTokens.Colors.panelGraphite, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay {
-                  RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
-                }
-                .accessibilityHidden(true)
-
-              VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 8) {
-                  Text(preset.title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(DesignTokens.Colors.textPrimary)
-                  Spacer()
-                  Text(preset.algorithm.displayName)
-                    .font(DesignTokens.Typography.monoLabel)
-                    .foregroundStyle(preset.algorithm == .dapo ? DesignTokens.Colors.verifiedTeal : DesignTokens.Colors.positiveAmber)
-                }
-
-                Text(preset.tagline)
-                  .font(.system(size: 12))
-                  .foregroundStyle(DesignTokens.Colors.textSecondary)
-
-                HStack(spacing: 6) {
-                  specTag(isFallback ? "\(resolvedModel) (fallback)" : resolvedModel)
-                  specTag("G = \(preset.groupSize)")
-                  specTag("L = \(preset.maxCompletionTokens)")
-                  specTag("\(preset.totalSteps) steps")
-                  specTag(preset.primaryDomain.displayName)
-                }
-                .padding(.top, 2)
-              }
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-              isSelected ? DesignTokens.Colors.controlWell : DesignTokens.Colors.instrumentSurface,
-              in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-            )
-            .overlay {
-              if isSelected {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                  .strokeBorder(DesignTokens.Colors.positiveAmber, lineWidth: 1.5)
-                  .matchedGeometryEffect(id: "preset-selection", in: presetNamespace)
-              } else {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                  .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
-              }
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-          }
-          .buttonStyle(.plain)
-          .accessibilityAddTraits(isSelected ? .isSelected : [])
-        }
-      }
-
-      HStack(spacing: 6) {
-        Text("Current recipe:")
-          .font(.system(size: 11))
-          .foregroundStyle(DesignTokens.Colors.textTertiary)
-        Text("\(currentRecipe.modelID) · \(currentRecipe.algorithm.shortLabel) · G=\(currentRecipe.groupSize) · L=\(currentRecipe.maxCompletionTokens) · \(currentRecipe.totalSteps) steps")
-          .font(DesignTokens.Typography.monoLabel)
-          .monoNumeric()
-          .foregroundStyle(DesignTokens.Colors.textSecondary)
-          .lineLimit(1)
-          .truncationMode(.middle)
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-
-      Spacer(minLength: 0)
-    }
-    .padding(.horizontal, 40)
-    .padding(.vertical, 24)
-  }
-
-  private func specTag(_ text: String) -> some View {
-    Text(text)
-      .font(DesignTokens.Typography.monoLabel)
-      .monoNumeric()
-      .foregroundStyle(DesignTokens.Colors.textSecondary)
-      .lineLimit(1)
-      .padding(.horizontal, 7)
-      .padding(.vertical, 3)
-      .background(DesignTokens.Colors.panelGraphite, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-      .overlay {
-        RoundedRectangle(cornerRadius: 5, style: .continuous)
-          .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
-      }
+    .padding(.horizontal, 20)
+    .padding(.vertical, 16)
   }
 }

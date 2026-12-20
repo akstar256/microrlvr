@@ -127,9 +127,10 @@ struct RecipeInspectorView: View {
         LabeledContent("KL Beta") {
           TextField("KL", value: $document.recipe.klCoefficient, format: .number.precision(.fractionLength(3)))
             .textFieldStyle(.roundedBorder)
+            .labelsHidden()
             .font(DesignTokens.Typography.monoBody)
             .monoNumeric()
-            .frame(width: 76)
+            .frame(width: 72)
             .multilineTextAlignment(.trailing)
             .accessibilityLabel("KL coefficient beta")
             .onChange(of: document.recipe.klCoefficient) { _, newValue in
@@ -304,15 +305,18 @@ private struct EditableIntStepperRow: View {
       HStack(spacing: 6) {
         TextField(accessibilityName, text: $text)
           .textFieldStyle(.roundedBorder)
+          .labelsHidden()
           .font(DesignTokens.Typography.monoBody)
           .monoNumeric()
           .multilineTextAlignment(.trailing)
           .frame(width: fieldWidth)
           .focused($isFocused)
-          .overlay {
+          .overlay(alignment: .leading) {
             if isInvalidDraft {
-              RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .strokeBorder(DesignTokens.Colors.negativeCrimson, lineWidth: 1)
+              RoundedRectangle(cornerRadius: 1, style: .continuous)
+                .fill(DesignTokens.Colors.negativeCrimson)
+                .frame(width: 2)
+                .padding(.vertical, 3)
             }
           }
           .help("Range \(range.lowerBound)–\(range.upperBound)")
@@ -365,15 +369,18 @@ private struct EditableMaxTokensRow: View {
       HStack(spacing: 4) {
         TextField("Max tokens", text: $text)
           .textFieldStyle(.roundedBorder)
+          .labelsHidden()
           .font(DesignTokens.Typography.monoBody)
           .monoNumeric()
           .multilineTextAlignment(.trailing)
           .frame(width: 64)
           .focused($isFocused)
-          .overlay {
+          .overlay(alignment: .leading) {
             if isInvalidDraft {
-              RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .strokeBorder(DesignTokens.Colors.negativeCrimson, lineWidth: 1)
+              RoundedRectangle(cornerRadius: 1, style: .continuous)
+                .fill(DesignTokens.Colors.negativeCrimson)
+                .frame(width: 2)
+                .padding(.vertical, 3)
             }
           }
           .help("Enter 32–4096 tokens or pick a preset")
@@ -449,15 +456,18 @@ private struct EditableLearningRateRow: View {
       HStack(spacing: 4) {
         TextField("Learning rate", text: $text)
           .textFieldStyle(.roundedBorder)
+          .labelsHidden()
           .font(DesignTokens.Typography.monoBody)
           .monoNumeric()
           .multilineTextAlignment(.trailing)
           .frame(width: 78)
           .focused($isFocused)
-          .overlay {
+          .overlay(alignment: .leading) {
             if isInvalidDraft {
-              RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .strokeBorder(DesignTokens.Colors.negativeCrimson, lineWidth: 1)
+              RoundedRectangle(cornerRadius: 1, style: .continuous)
+                .fill(DesignTokens.Colors.negativeCrimson)
+                .frame(width: 2)
+                .padding(.vertical, 3)
             }
           }
           .help("Accepts scientific or decimal input, e.g. 3e-6 or 0.00001 (1e-7 to 1e-2)")

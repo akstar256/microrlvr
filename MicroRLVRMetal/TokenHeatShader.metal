@@ -111,9 +111,9 @@ fragment float4 token_heat_fragment(
   bool isSelected = (abs(u.selectedIndex - float(idx)) < 0.25);
   bool isHovered = (abs(u.hoveredIndex - float(idx)) < 0.25);
   if (isSelected || isHovered) {
-    float edge = (localCellX < 1.5 || localCellX > cellW - 1.5 || ly < 1.5 || ly > innerH - 1.5) ? 1.0 : 0.0;
-    float3 hl = isSelected ? float3(0.95, 0.94, 0.90) : kTokAmber;
-    color = mix(color, hl, edge);
+    float edge = (localCellX < 1.0 || localCellX > cellW - 1.0 || ly < 1.0 || ly > innerH - 1.0) ? 1.0 : 0.0;
+    float edgeAlpha = isSelected ? 0.65 : 0.35;
+    color = mix(color, float3(0.95, 0.94, 0.90), edge * edgeAlpha);
   }
 
   return float4(color, 1.0);

@@ -57,9 +57,9 @@ public enum DesignTokens {
     public static let controlWell = RGBAColor(hex: 0x25282D)
     public static let controlWellHover = RGBAColor(hex: 0x2D3137)
 
-    // Crisp 1px hairlines
-    public static let hairline = RGBAColor(hex: 0xFFFFFF, alpha: 0.10)
-    public static let hairlineStrong = RGBAColor(hex: 0xFFFFFF, alpha: 0.18)
+    // Crisp 1px hairlines (matte, non-glowing)
+    public static let hairline = RGBAColor(hex: 0xFFFFFF, alpha: 0.07)
+    public static let hairlineStrong = RGBAColor(hex: 0xFFFFFF, alpha: 0.11)
 
     // High-contrast warm neutral text hierarchy (>= 4.5:1 across all graphite surfaces)
     public static let textPrimary = RGBAColor(hex: 0xECEAE4)

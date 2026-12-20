@@ -390,13 +390,22 @@ private struct RolloutCardItem: View {
       }
       .padding(10)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+      .background(
+        isSelected ? DesignTokens.Colors.controlWell : DesignTokens.Colors.instrumentSurface,
+        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+      )
+      .overlay(alignment: .leading) {
+        if isSelected {
+          RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+            .fill(DesignTokens.Colors.positiveAmber)
+            .frame(width: 2)
+            .padding(.vertical, 8)
+            .padding(.leading, 2)
+        }
+      }
       .overlay {
         RoundedRectangle(cornerRadius: 10, style: .continuous)
-          .strokeBorder(
-            isSelected ? DesignTokens.Colors.positiveAmber.opacity(0.6) : DesignTokens.Colors.hairline,
-            lineWidth: isSelected ? 1.5 : 1
-          )
+          .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
       }
       .matchedGeometryEffect(id: sample.id, in: namespace)
     }

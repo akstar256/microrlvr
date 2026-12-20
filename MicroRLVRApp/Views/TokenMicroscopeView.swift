@@ -154,7 +154,7 @@ private struct RolloutSelectorStrip: View {
             .background(isSelected ? DesignTokens.Colors.controlWell : DesignTokens.Colors.instrumentSurface, in: Capsule())
             .overlay {
               Capsule()
-                .strokeBorder(isSelected ? DesignTokens.Colors.positiveAmber.opacity(0.6) : DesignTokens.Colors.hairline, lineWidth: 1)
+                .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
             }
           }
           .buttonStyle(.plain)
