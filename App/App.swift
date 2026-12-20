@@ -18,9 +18,16 @@ struct AppDefinition: App {
         )
       )
     }
-    .defaultSize(width: 1360, height: 860)
+    .defaultSize(width: 1380, height: 860)
     .windowToolbarStyle(.unified)
     .commands {
+      CommandGroup(after: .importExport) {
+        Button("Export Benchmark Report…") {
+          NotificationCenter.default.post(name: .microRLVRExportReport, object: nil)
+        }
+        .keyboardShortcut("e", modifiers: .command)
+      }
+
       CommandMenu("Training") {
         Button("Start / Stop Training") {
           NotificationCenter.default.post(name: .microRLVRToggleTraining, object: nil)
@@ -53,6 +60,11 @@ struct AppDefinition: App {
           NotificationCenter.default.post(name: .microRLVRSelectMode, object: WorkspaceSection.tokenMicroscope)
         }
         .keyboardShortcut("4", modifiers: .command)
+
+        Button("Ablation Arena") {
+          NotificationCenter.default.post(name: .microRLVRSelectMode, object: WorkspaceSection.ablationArena)
+        }
+        .keyboardShortcut("5", modifiers: .command)
       }
 
       CommandMenu("Environment") {

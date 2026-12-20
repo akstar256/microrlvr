@@ -1,4 +1,4 @@
-"""CLI entrypoints for MicroRLVR deterministic verifiers and MLX RLVR training."""
+"""CLI entrypoints for MicroRLVR verifiers, trainer, evaluator, and checkpoint exporter."""
 
 from __future__ import annotations
 
@@ -46,6 +46,28 @@ def _build_parser() -> argparse.ArgumentParser:
   train.add_argument("--dataset", help="Override dataset .jsonl path.")
   train.add_argument("--domain", choices=["python", "sql", "sqlite", "math"], help="Override domain.")
   train.add_argument("--max-steps", type=int, help="Override total training steps.")
+
+  ev = sub.add_parser("eval", help="Evaluate held-out Pass@1 / Pass@k for base and/or post-RL adapter.")
+  ev.add_argument("--model", required=True, help="Base Hugging Face model ID or local path.")
+  ev.add_argument("--domain", required=True, choices=["python", "sql", "sqlite", "math"])
+  ev.add_argument("--dataset", help="Optional custom .jsonl dataset path.")
+  ev.add_argument("--split", default="eval", choices=["all", "train", "eval"])
+  ev.add_argument("--adapter", help="Path to LoRA adapter directory.")
+  ev.add_argument("--compare-base", action="store_true", help="Evaluate base model via zero-copy LoRA disable too.")
+  ev.add_argument("--k", default="1,4", help="Comma-separated k values for Pass@k (e.g. 1,4).")
+  ev.add_argument("--n-samples", type=int, default=4)
+  ev.add_argument("--max-tokens", type=int, default=256)
+  ev.add_argument("--max-problems", type=int, help="Limit number of evaluated problems.")
+  ev.add_argument("--temperature", type=float, default=0.6)
+  ev.add_argument("--seed", type=int, default=42)
+  ev.add_argument("--json", action="store_true", dest="as_json")
+
+  exp = sub.add_parser("export", help="Export standalone LoRA adapters or merged safetensors checkpoint for QuantLab.")
+  exp.add_argument("--model", required=True, help="Base Hugging Face model ID or local path.")
+  exp.add_argument("--adapter", required=True, help="Path to LoRA adapter directory.")
+  exp.add_argument("--output", required=True, help="Destination directory.")
+  exp.add_argument("--merge-weights", action="store_true", help="Fuse LoRA weights into base Hugging Face safetensors.")
+  exp.add_argument("--json", action="store_true", dest="as_json")
   return parser
 
 
@@ -102,7 +124,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0 if passed == len(records) else 1
 
   if args.command == "train":
-    # Create an isolated process group so parent stop() signals reap all children cleanly.
     try:
       os.setsid()
     except OSError:
@@ -123,6 +144,48 @@ def main(argv: Sequence[str] | None = None) -> int:
     cfg = TrainerConfig.from_dict(raw_cfg)
     trainer = RLVRTrainer(cfg)
     trainer.run()
+    return 0
+
+  if args.command == "eval":
+    from .evaluator import evaluate_model_split
+
+    k_values = [int(x.strip()) for x in args.k.split(",") if x.strip()]
+    report = evaluate_model_split(
+      model_id=args.model,
+      domain=args.domain,
+      split=args.split,
+      dataset_path=args.dataset,
+      adapter_path=args.adapter,
+      compare_base=args.compare_base,
+      k_values=k_values,
+      n_samples=args.n_samples,
+      max_tokens=args.max_tokens,
+      temperature=args.temperature,
+      max_problems=args.max_problems,
+      seed=args.seed,
+    )
+    if args.as_json:
+      print(json.dumps(report, indent=2))
+    else:
+      post = report["post_rl"]
+      print(f"[eval:{report['domain']}] post_rl pass@k={post['pass_at_k']} mean_len={post['mean_completion_length']} tps={post['tokens_per_sec']}")
+      if report["base"] is not None:
+        print(f"[eval:{report['domain']}] base    pass@k={report['base']['pass_at_k']} flips={len(report['flips'])}")
+    return 0
+
+  if args.command == "export":
+    from .exporter import export_checkpoint
+
+    manifest = export_checkpoint(
+      model_id=args.model,
+      adapter_path=args.adapter,
+      output_dir=args.output,
+      merge_weights=args.merge_weights,
+    )
+    if args.as_json:
+      print(json.dumps(manifest, indent=2))
+    else:
+      print(f"Exported checkpoint ({'merged' if manifest['merged'] else 'adapter'}) to {args.output}")
     return 0
 
   return 2

@@ -13,19 +13,22 @@ public struct ExperimentPackageSnapshot: Equatable, Sendable {
   public var telemetry: [StepTelemetry]
   public var rollouts: [RolloutSnapshot]
   public var alerts: [DiagnosticAlert]
+  public var savedRuns: [AblationRun]
 
   public init(
     manifest: ExperimentManifest = ExperimentManifest(),
     recipe: RLVRRecipe = RLVRRecipe(),
     telemetry: [StepTelemetry] = [],
     rollouts: [RolloutSnapshot] = [],
-    alerts: [DiagnosticAlert] = []
+    alerts: [DiagnosticAlert] = [],
+    savedRuns: [AblationRun] = []
   ) {
     self.manifest = manifest
     self.recipe = recipe
     self.telemetry = telemetry
     self.rollouts = rollouts
     self.alerts = alerts
+    self.savedRuns = savedRuns
   }
 }
 
@@ -35,6 +38,7 @@ public enum ExperimentPackageCoder {
   public static let telemetryFilename = "telemetry.ndjson"
   public static let rolloutsFilename = "rollouts.json"
   public static let alertsFilename = "alerts.json"
+  public static let ablationRunsFilename = "ablation_runs.json"
   public static let adaptersDirectoryName = "adapters"
 
   private static func makeEncoder() -> JSONEncoder {
@@ -87,6 +91,10 @@ public enum ExperimentPackageCoder {
     alertsWrapper.preferredFilename = alertsFilename
     directory.addFileWrapper(alertsWrapper)
 
+    let runsWrapper = FileWrapper(regularFileWithContents: try encoder.encode(snapshot.savedRuns))
+    runsWrapper.preferredFilename = ablationRunsFilename
+    directory.addFileWrapper(runsWrapper)
+
     let adaptersDir = FileWrapper(directoryWithFileWrappers: [:])
     adaptersDir.preferredFilename = adaptersDirectoryName
     directory.addFileWrapper(adaptersDir)
@@ -137,12 +145,18 @@ public enum ExperimentPackageCoder {
       alerts = try decoder.decode([DiagnosticAlert].self, from: alertsData)
     }
 
+    var savedRuns: [AblationRun] = []
+    if let runsData = children[ablationRunsFilename]?.regularFileContents {
+      savedRuns = try decoder.decode([AblationRun].self, from: runsData)
+    }
+
     return ExperimentPackageSnapshot(
       manifest: manifest,
       recipe: recipe,
       telemetry: telemetry,
       rollouts: rollouts,
-      alerts: alerts
+      alerts: alerts,
+      savedRuns: savedRuns
     )
   }
 }
@@ -157,6 +171,7 @@ public final class MicroRLVRExperimentDocument: Document {
   public var telemetry: [StepTelemetry]
   public var rollouts: [RolloutSnapshot]
   public var alerts: [DiagnosticAlert]
+  public var savedRuns: [AblationRun]
 
   public init(snapshot: ExperimentPackageSnapshot = ExperimentPackageSnapshot()) {
     self.manifest = snapshot.manifest
@@ -164,6 +179,7 @@ public final class MicroRLVRExperimentDocument: Document {
     self.telemetry = snapshot.telemetry
     self.rollouts = snapshot.rollouts
     self.alerts = snapshot.alerts
+    self.savedRuns = snapshot.savedRuns
   }
 
   public func reader(
@@ -184,6 +200,7 @@ public final class MicroRLVRExperimentDocument: Document {
     self.telemetry = snapshot.telemetry
     self.rollouts = snapshot.rollouts
     self.alerts = snapshot.alerts
+    self.savedRuns = snapshot.savedRuns
   }
 
   public func writer(
@@ -201,7 +218,8 @@ public final class MicroRLVRExperimentDocument: Document {
       recipe: recipe,
       telemetry: telemetry,
       rollouts: rollouts,
-      alerts: alerts
+      alerts: alerts,
+      savedRuns: savedRuns
     )
   }
 }

@@ -64,15 +64,28 @@ struct PythonEnvProbeTests {
     let blobURL = blobsDir.appending(path: "weights.bin")
     let payload = Data(repeating: 0x2A, count: 4096)
     try payload.write(to: blobURL)
-    try fm.createSymbolicLink(at: snapshotDir.appending(path: "link1.bin"), withDestinationURL: blobURL)
-    try fm.createSymbolicLink(at: snapshotDir.appending(path: "link2.bin"), withDestinationURL: blobURL)
+    try fm.createSymbolicLink(at: snapshotDir.appending(path: "link1.safetensors"), withDestinationURL: blobURL)
+    try fm.createSymbolicLink(at: snapshotDir.appending(path: "link2.safetensors"), withDestinationURL: blobURL)
 
-    let probe = PythonEnvProbe(huggingFaceHubURL: root)
+    let probe = PythonEnvProbe(huggingFaceHubURL: root, minimumModelBytes: 0, requireSafetensors: true)
     let models = probe.scanCachedModels()
     #expect(models.count == 1)
     let model = try #require(models.first)
     #expect(model.modelID == "Qwen/Qwen2.5-1.5B-Instruct")
     #expect(model.isStarterDefault)
     #expect(model.sizeBytes == 4096)
+  }
+
+  @Test func `Excludes empty or metadata-only cache stubs under 10 MiB`() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appending(path: "microrlvr-hf-stub-\(UUID().uuidString)")
+    defer { try? fm.removeItem(at: root) }
+
+    let stubDir = root.appending(path: "models--org--empty-stub/snapshots/rev1")
+    try fm.createDirectory(at: stubDir, withIntermediateDirectories: true)
+    try Data("{}".utf8).write(to: stubDir.appending(path: "config.json"))
+
+    let probe = PythonEnvProbe(huggingFaceHubURL: root)
+    #expect(probe.scanCachedModels().isEmpty)
   }
 }

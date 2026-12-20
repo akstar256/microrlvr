@@ -99,6 +99,14 @@ struct RolloutFieldView: View {
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .background(DesignTokens.Colors.canvasVoid.opacity(0.45))
+    .focusable()
+    .onKeyPress(.space) {
+      if let selected = store.selectedRollout() {
+        onInspectRollout(selected)
+        return .handled
+      }
+      return .ignored
+    }
   }
 }
 

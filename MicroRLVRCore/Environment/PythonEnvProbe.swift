@@ -151,17 +151,23 @@ public struct PythonEnvProbe: Sendable {
   public let starterModelID: String
   public let huggingFaceHubURL: URL
   public let uvCandidatePaths: [String]
+  public let minimumModelBytes: UInt64
+  public let requireSafetensors: Bool
 
   public init(
     pythonPath: String = ProbeSettings.defaultPythonPath,
     starterModelID: String = RLVRRecipe.defaultStarterModelID,
     huggingFaceHubURL: URL = PythonEnvProbe.defaultHuggingFaceHubURL(),
-    uvCandidatePaths: [String] = PythonEnvProbe.defaultUVCandidatePaths()
+    uvCandidatePaths: [String] = PythonEnvProbe.defaultUVCandidatePaths(),
+    minimumModelBytes: UInt64 = 10 * 1_048_576,
+    requireSafetensors: Bool = true
   ) {
     self.pythonPath = pythonPath
     self.starterModelID = starterModelID
     self.huggingFaceHubURL = huggingFaceHubURL
     self.uvCandidatePaths = uvCandidatePaths
+    self.minimumModelBytes = minimumModelBytes
+    self.requireSafetensors = requireSafetensors
   }
 
   public static func defaultHuggingFaceHubURL() -> URL {
@@ -236,7 +242,8 @@ public struct PythonEnvProbe: Sendable {
       guard components.count >= 2 else { continue }
       let modelID = "\(components[0])/\(components.dropFirst().joined(separator: "--"))"
       let snapshotsDir = entry.appending(path: "snapshots")
-      let sizeBytes = Self.directoryUniqueByteSize(at: snapshotsDir)
+      let (sizeBytes, hasSafetensors) = Self.directoryWeightStats(at: snapshotsDir)
+      guard sizeBytes >= minimumModelBytes && (!requireSafetensors || hasSafetensors) else { continue }
       guard sizeBytes > 0 else { continue }
       models.append(
         CachedModelInfo(
@@ -470,21 +477,28 @@ public struct PythonEnvProbe: Sendable {
     return value
   }
 
-  private static func directoryUniqueByteSize(at url: URL) -> UInt64 {
+  private static func directoryWeightStats(at url: URL) -> (bytes: UInt64, hasSafetensors: Bool) {
     let fm = FileManager.default
     guard let enumerator = fm.enumerator(
       at: url,
       includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey],
       options: []
     ) else {
-      return 0
+      return (0, false)
     }
 
     var seenPaths = Set<String>()
     var total: UInt64 = 0
+    var foundSafetensors = false
     for case let fileURL as URL in enumerator {
+      if fileURL.pathExtension.lowercased() == "safetensors" {
+        foundSafetensors = true
+      }
       let resolved = fileURL.resolvingSymlinksInPath().standardizedFileURL
       guard seenPaths.insert(resolved.path()).inserted else { continue }
+      if resolved.pathExtension.lowercased() == "safetensors" {
+        foundSafetensors = true
+      }
       guard let values = try? resolved.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
             values.isRegularFile == true,
             let fileSize = values.fileSize,
@@ -493,6 +507,6 @@ public struct PythonEnvProbe: Sendable {
       }
       total += UInt64(fileSize)
     }
-    return total
+    return (total, foundSafetensors)
   }
 }

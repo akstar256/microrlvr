@@ -86,19 +86,25 @@ struct RecipeInspectorView: View {
               .foregroundStyle(DesignTokens.Colors.textSecondary)
               .lineLimit(1)
               .truncationMode(.middle)
+              .help(document.recipe.datasetPath ?? "Bundled starter pack for \(document.recipe.activeDomain.displayName)")
             Button("Choose…", action: chooseDataset)
               .controlSize(.mini)
+              .fixedSize()
           }
+          .frame(maxWidth: .infinity, alignment: .trailing)
         }
       }
       .disabled(isLocked)
 
       Section("Hyperparameters") {
-        Stepper(value: $document.recipe.groupSize, in: 2...16, step: 2) {
-          LabeledContent("Group Size (G)") {
-            Text("\(document.recipe.groupSize)")
+        LabeledContent("Group Size") {
+          HStack(spacing: 6) {
+            Text("G = \(document.recipe.groupSize)")
               .font(DesignTokens.Typography.monoBody)
               .monoNumeric()
+              .frame(minWidth: 46, alignment: .trailing)
+            Stepper("Group Size", value: $document.recipe.groupSize, in: 2...16, step: 2)
+              .labelsHidden()
           }
         }
 
@@ -128,27 +134,36 @@ struct RecipeInspectorView: View {
             .multilineTextAlignment(.trailing)
         }
 
-        Stepper(value: $document.recipe.loraRank, in: 4...64, step: 4) {
-          LabeledContent("LoRA Rank") {
-            Text("r=\(document.recipe.loraRank)")
+        LabeledContent("LoRA Rank") {
+          HStack(spacing: 6) {
+            Text("r = \(document.recipe.loraRank)")
               .font(DesignTokens.Typography.monoBody)
               .monoNumeric()
+              .frame(minWidth: 46, alignment: .trailing)
+            Stepper("LoRA Rank", value: $document.recipe.loraRank, in: 4...64, step: 4)
+              .labelsHidden()
           }
         }
 
-        Stepper(value: $document.recipe.loraNumLayers, in: 2...28, step: 2) {
-          LabeledContent("LoRA Layers") {
+        LabeledContent("LoRA Layers") {
+          HStack(spacing: 6) {
             Text("\(document.recipe.loraNumLayers)")
               .font(DesignTokens.Typography.monoBody)
               .monoNumeric()
+              .frame(minWidth: 32, alignment: .trailing)
+            Stepper("LoRA Layers", value: $document.recipe.loraNumLayers, in: 2...28, step: 2)
+              .labelsHidden()
           }
         }
 
-        Stepper(value: $document.recipe.totalSteps, in: 5...500, step: 5) {
-          LabeledContent("Total Steps") {
+        LabeledContent("Total Steps") {
+          HStack(spacing: 6) {
             Text("\(document.recipe.totalSteps)")
               .font(DesignTokens.Typography.monoBody)
               .monoNumeric()
+              .frame(minWidth: 36, alignment: .trailing)
+            Stepper("Total Steps", value: $document.recipe.totalSteps, in: 5...500, step: 5)
+              .labelsHidden()
           }
         }
       }
@@ -210,7 +225,7 @@ struct RecipeInspectorView: View {
     if let path = document.recipe.datasetPath, !path.isEmpty {
       return URL(filePath: path).lastPathComponent
     }
-    return "Starter (\(document.recipe.activeDomain.rawValue))"
+    return "Starter · \(document.recipe.activeDomain.rawValue)"
   }
 
   private func chooseDataset() {
