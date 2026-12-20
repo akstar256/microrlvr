@@ -1,43 +1,16 @@
-# macOS
 .DS_Store
-.AppleDouble
-.LSOverride
-._*
-.Spotlight-V100
-.Trashes
-
-# Xcode
-xcuserdata/
-*.xcscmblueprint
-*.xccheckout
-*.profraw
-.derived-data-log-*
-
-# Swift Package Manager
-.build/
-.swiftpm/
-
-# CocoaPods
-Pods/
-
-# npm
-node_modules/
-
-# IDE
 *.swp
 *.swo
 *~
-.idea/
-.vscode/
-
-# Environment
-.env
-.env.local
-
-# Build
+xcuserdata/
+DerivedData/
 build/
-build-*/
-
-# A project or workspace named like a build directory
-!*.xcodeproj/
-!*.xcworkspace/
+.build/
+.swiftpm/
+*.xcresult
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+dist/
