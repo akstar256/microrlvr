@@ -39,7 +39,7 @@ struct OnboardingProbeView: View {
 
             CachedModelsSection(
               models: report.cachedModels,
-              hubPath: PythonEnvProbe.defaultHuggingFaceHubURL().path()
+              hubPath: PythonEnvProbe.defaultHuggingFaceHubURL().path(percentEncoded: false)
             )
             .frame(width: 288, alignment: .leading)
           }
@@ -477,7 +477,7 @@ private struct DiagnosticsSection: View {
           Image(systemName: "checkmark.circle.fill")
             .foregroundStyle(DesignTokens.Colors.verifiedTeal)
             .accessibilityHidden(true)
-          Text("Hardware, Python/MLX runtime, and cached model checks passed. No training run is loaded yet.")
+          Text("Hardware, Python/MLX runtime, and cached model checks passed. Ready for on-device MLX training.")
             .font(.subheadline)
             .foregroundStyle(DesignTokens.Colors.textSecondary)
           Spacer()

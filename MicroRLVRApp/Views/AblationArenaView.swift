@@ -153,7 +153,7 @@ struct AblationArenaView: View {
         compareBase: adapterPath != nil,
         datasetPath: datasetPath,
         nSamples: 4,
-        maxTokens: min(256, document.recipe.maxCompletionTokens),
+        maxTokens: document.recipe.maxCompletionTokens,
         pythonPath: configuredPythonPath
       )
       if let targetID = targetRun?.id,
