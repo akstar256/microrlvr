@@ -98,12 +98,12 @@ struct ExperimentDocumentTests {
     let writtenWrapper = try ExperimentPackageCoder.encode(snapshot: original)
     try writtenWrapper.write(to: packageURL, options: .atomic, originalContentsURL: nil)
 
-    #expect(fm.fileExists(atPath: packageURL.appending(path: ExperimentPackageCoder.manifestFilename).path()))
-    #expect(fm.fileExists(atPath: packageURL.appending(path: ExperimentPackageCoder.recipeFilename).path()))
-    #expect(fm.fileExists(atPath: packageURL.appending(path: ExperimentPackageCoder.telemetryFilename).path()))
-    #expect(fm.fileExists(atPath: packageURL.appending(path: ExperimentPackageCoder.rolloutsFilename).path()))
-    #expect(fm.fileExists(atPath: packageURL.appending(path: ExperimentPackageCoder.alertsFilename).path()))
-    #expect(fm.fileExists(atPath: packageURL.appending(path: ExperimentPackageCoder.adaptersDirectoryName).path()))
+    #expect(fm.fileExists(atPath: packageURL.appending(path: ExperimentPackageCoder.manifestFilename).path(percentEncoded: false)))
+    #expect(fm.fileExists(atPath: packageURL.appending(path: ExperimentPackageCoder.recipeFilename).path(percentEncoded: false)))
+    #expect(fm.fileExists(atPath: packageURL.appending(path: ExperimentPackageCoder.telemetryFilename).path(percentEncoded: false)))
+    #expect(fm.fileExists(atPath: packageURL.appending(path: ExperimentPackageCoder.rolloutsFilename).path(percentEncoded: false)))
+    #expect(fm.fileExists(atPath: packageURL.appending(path: ExperimentPackageCoder.alertsFilename).path(percentEncoded: false)))
+    #expect(fm.fileExists(atPath: packageURL.appending(path: ExperimentPackageCoder.adaptersDirectoryName).path(percentEncoded: false)))
 
     let readWrapper = try FileWrapper(url: packageURL, options: .immediate)
     let decoded = try ExperimentPackageCoder.decode(from: readWrapper)

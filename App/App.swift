@@ -92,6 +92,13 @@ struct AppDefinition: App {
         .keyboardShortcut("d", modifiers: [.command, .option])
       }
       #endif
+
+      CommandGroup(replacing: .help) {
+        Button("Show Welcome Tour…") {
+          activeCommands?.showWelcomeTour()
+        }
+        .disabled(activeCommands == nil)
+      }
     }
 
     Settings {

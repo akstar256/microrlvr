@@ -45,7 +45,7 @@ struct PythonEnvProbeTests {
   @Test func `Resolves default Python path dynamically from home directory`() {
     let expected = FileManager.default.homeDirectoryForCurrentUser
       .appending(path: "MicroRLVREnv/.venv/bin/python")
-      .path()
+      .path(percentEncoded: false)
     #expect(ProbeSettings.defaultPythonPath == expected)
     #expect(ProbeSettings.defaultPythonPath.hasSuffix("/MicroRLVREnv/.venv/bin/python"))
   }

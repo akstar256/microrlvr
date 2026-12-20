@@ -58,7 +58,7 @@ struct Phase5And6Tests {
 
     let wrapper = try ExperimentPackageCoder.encode(snapshot: original)
     try wrapper.write(to: pkgURL, options: .atomic, originalContentsURL: nil)
-    #expect(fm.fileExists(atPath: pkgURL.appending(path: ExperimentPackageCoder.ablationRunsFilename).path()))
+    #expect(fm.fileExists(atPath: pkgURL.appending(path: ExperimentPackageCoder.ablationRunsFilename).path(percentEncoded: false)))
 
     let readWrapper = try FileWrapper(url: pkgURL, options: .immediate)
     let decoded = try ExperimentPackageCoder.decode(from: readWrapper)
@@ -107,9 +107,9 @@ struct Phase5And6Tests {
     #expect(bundle.markdown.contains("DAPO"))
     #expect(bundle.csv.contains("\"DAPO, Math\",dapo,0"))
     #expect(bundle.summaryJSON.contains("\"experimentName\" : \"v1.0 Study\""))
-    #expect(fm.fileExists(atPath: outDir.appending(path: "report.md").path()))
-    #expect(fm.fileExists(atPath: outDir.appending(path: "telemetry.csv").path()))
-    #expect(fm.fileExists(atPath: outDir.appending(path: "ablation_summary.json").path()))
+    #expect(fm.fileExists(atPath: outDir.appending(path: "report.md").path(percentEncoded: false)))
+    #expect(fm.fileExists(atPath: outDir.appending(path: "telemetry.csv").path(percentEncoded: false)))
+    #expect(fm.fileExists(atPath: outDir.appending(path: "ablation_summary.json").path(percentEncoded: false)))
   }
 
   @Test func `Decodes Python eval CLI JSON payload`() throws {

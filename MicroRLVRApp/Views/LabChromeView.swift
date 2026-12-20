@@ -50,6 +50,7 @@ final class WindowCommandHandler {
   var selectMode: (WorkspaceSection) -> Void = { _ in }
   var runProbe: () -> Void = {}
   var exportReport: () -> Void = {}
+  var showWelcomeTour: () -> Void = {}
 }
 
 extension FocusedValues {
@@ -61,6 +62,7 @@ struct LabChromeView: View {
   @Environment(\.undoManager) private var undoManager
   @AppStorage(ProbeSettings.pythonPathKey) private var configuredPythonPath = ProbeSettings.defaultPythonPath
   @AppStorage(ProbeSettings.starterModelIDKey) private var configuredStarterModelID = ProbeSettings.defaultStarterModelID
+  @AppStorage("microrlvr.hasCompletedOnboarding") private var hasCompletedOnboarding = false
 
   @Namespace private var rolloutTransition
   @State private var memoryMonitor = MachMemoryMonitor()
@@ -69,6 +71,7 @@ struct LabChromeView: View {
   @State private var selectedSection: WorkspaceSection = .environment
   @State private var columnVisibility: NavigationSplitViewVisibility = .all
   @State private var isInspectorPresented = true
+  @State private var isOnboardingPresented = false
   @State private var probeReport: PythonEnvironmentReport?
   @State private var isProbing = false
   @State private var metalSummary = MetalCapabilities.probe()
@@ -216,6 +219,29 @@ struct LabChromeView: View {
         .accessibilityLabel("Show or hide recipe inspector")
       }
     }
+    .sheet(isPresented: $isOnboardingPresented) {
+      OnboardingTourView(
+        probeReport: probeReport,
+        metalSummary: metalSummary,
+        isProbing: isProbing,
+        currentRecipe: document.recipe,
+        onRunProbe: {
+          Task { await runProbe() }
+        },
+        onChoosePython: choosePythonInterpreter,
+        onApplyPreset: { preset in
+          preset.apply(
+            to: &document.recipe,
+            cachedModels: probeReport?.cachedModels ?? [],
+            defaultModelID: configuredStarterModelID
+          )
+        },
+        onComplete: {
+          hasCompletedOnboarding = true
+          isOnboardingPresented = false
+        }
+      )
+    }
     .sheet(item: $recoverySheetContext) { context in
       RecoverySheetView(
         context: context,
@@ -246,6 +272,9 @@ struct LabChromeView: View {
       }
       wireCommandHandler()
       memoryMonitor.startPolling()
+      if !hasCompletedOnboarding {
+        isOnboardingPresented = true
+      }
       await runProbe()
     }
     .onDisappear {
@@ -327,6 +356,9 @@ struct LabChromeView: View {
     }
     commandHandler.exportReport = {
       exportBenchmarkReport()
+    }
+    commandHandler.showWelcomeTour = {
+      isOnboardingPresented = true
     }
   }
 

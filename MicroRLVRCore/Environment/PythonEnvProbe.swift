@@ -175,9 +175,11 @@ public struct PythonEnvProbe: Sendable {
   }
 
   public static func defaultUVCandidatePaths() -> [String] {
-    let home = FileManager.default.homeDirectoryForCurrentUser.path()
+    let localUV = FileManager.default.homeDirectoryForCurrentUser
+      .appending(path: ".local/bin/uv")
+      .path(percentEncoded: false)
     var candidates = [
-      "\(home).local/bin/uv",
+      localUV,
       "/opt/homebrew/bin/uv",
       "/usr/local/bin/uv",
     ]
@@ -248,7 +250,7 @@ public struct PythonEnvProbe: Sendable {
       models.append(
         CachedModelInfo(
           modelID: modelID,
-          localPath: entry.path(),
+          localPath: entry.path(percentEncoded: false),
           sizeBytes: sizeBytes,
           isStarterDefault: modelID == starterModelID
         )
@@ -362,7 +364,7 @@ public struct PythonEnvProbe: Sendable {
             id: "models-missing",
             severity: .warning,
             title: "No cached Hugging Face models",
-            detail: "Checked \(huggingFaceHubURL.path()). Download \(starterModelID) before running Phase 2+."
+            detail: "Checked \(huggingFaceHubURL.path(percentEncoded: false)). Download \(starterModelID) before running Phase 2+."
           )
         )
       } else if !cachedModels.contains(where: \.isStarterDefault) {
@@ -490,7 +492,7 @@ public struct PythonEnvProbe: Sendable {
         foundSafetensors = true
       }
       let resolved = fileURL.resolvingSymlinksInPath().standardizedFileURL
-      guard seenPaths.insert(resolved.path()).inserted else { continue }
+      guard seenPaths.insert(resolved.path(percentEncoded: false)).inserted else { continue }
       if resolved.pathExtension.lowercased() == "safetensors" {
         foundSafetensors = true
       }

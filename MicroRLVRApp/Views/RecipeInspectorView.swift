@@ -16,8 +16,18 @@ struct RecipeInspectorView: View {
     )
   }
 
-  private var learningRateOptions: [Double] {
-    [1e-6, 2e-6, 5e-6, 1e-5, 2e-5, 5e-5]
+  private var tokenBudget: Int {
+    RecipeInputValidation.tokenBudget(
+      groupSize: document.recipe.groupSize,
+      maxTokens: document.recipe.maxCompletionTokens
+    )
+  }
+
+  private var isHighMemoryBudget: Bool {
+    RecipeInputValidation.isHighMemoryBudget(
+      groupSize: document.recipe.groupSize,
+      maxTokens: document.recipe.maxCompletionTokens
+    )
   }
 
   var body: some View {
@@ -96,86 +106,80 @@ struct RecipeInspectorView: View {
       }
       .disabled(isLocked)
 
-      Section("Hyperparameters") {
-        LabeledContent("Group Size") {
-          HStack(spacing: 6) {
-            Text("G = \(document.recipe.groupSize)")
-              .font(DesignTokens.Typography.monoBody)
-              .monoNumeric()
-              .frame(minWidth: 46, alignment: .trailing)
-            Stepper("Group Size", value: $document.recipe.groupSize, in: 2...16, step: 2)
-              .labelsHidden()
-          }
-        }
+      Section {
+        EditableIntStepperRow(
+          label: "Group Size (G)",
+          accessibilityName: "Group size",
+          value: $document.recipe.groupSize,
+          range: RecipeInputValidation.groupSizeRange,
+          step: 2,
+          fieldWidth: 48
+        )
 
-        Picker("Max Tokens (L)", selection: $document.recipe.maxCompletionTokens) {
-          Text("128").tag(128)
-          Text("256").tag(256)
-          Text("512").tag(512)
-          Text("1024").tag(1024)
-        }
-        .pickerStyle(.menu)
+        EditableMaxTokensRow(
+          value: $document.recipe.maxCompletionTokens
+        )
 
-        Picker("Learning Rate", selection: $document.recipe.learningRate) {
-          ForEach(learningRateOptions, id: \.self) { lr in
-            Text(String(format: "%.1e", lr)).tag(lr)
-          }
-          if !learningRateOptions.contains(document.recipe.learningRate) {
-            Text(String(format: "%.1e", document.recipe.learningRate)).tag(document.recipe.learningRate)
-          }
-        }
-        .pickerStyle(.menu)
+        EditableLearningRateRow(
+          value: $document.recipe.learningRate
+        )
 
         LabeledContent("KL Beta") {
           TextField("KL", value: $document.recipe.klCoefficient, format: .number.precision(.fractionLength(3)))
+            .textFieldStyle(.roundedBorder)
             .font(DesignTokens.Typography.monoBody)
             .monoNumeric()
-            .frame(width: 72)
+            .frame(width: 76)
             .multilineTextAlignment(.trailing)
+            .accessibilityLabel("KL coefficient beta")
             .onChange(of: document.recipe.klCoefficient) { _, newValue in
-              if !newValue.isFinite {
-                document.recipe.klCoefficient = 0.04
-              } else {
-                let clamped = min(1.0, max(0.0, newValue))
-                if clamped != newValue {
-                  document.recipe.klCoefficient = clamped
-                }
+              let clamped = RecipeInputValidation.clampKLCoefficient(newValue)
+              if clamped != newValue {
+                document.recipe.klCoefficient = clamped
               }
             }
         }
 
-        LabeledContent("LoRA Rank") {
-          HStack(spacing: 6) {
-            Text("r = \(document.recipe.loraRank)")
-              .font(DesignTokens.Typography.monoBody)
-              .monoNumeric()
-              .frame(minWidth: 46, alignment: .trailing)
-            Stepper("LoRA Rank", value: $document.recipe.loraRank, in: 4...64, step: 4)
-              .labelsHidden()
-          }
-        }
+        EditableIntStepperRow(
+          label: "LoRA Rank (r)",
+          accessibilityName: "LoRA rank",
+          value: $document.recipe.loraRank,
+          range: RecipeInputValidation.loraRankRange,
+          step: 4,
+          fieldWidth: 52
+        )
 
-        LabeledContent("LoRA Layers") {
-          HStack(spacing: 6) {
-            Text("\(document.recipe.loraNumLayers)")
-              .font(DesignTokens.Typography.monoBody)
-              .monoNumeric()
-              .frame(minWidth: 32, alignment: .trailing)
-            Stepper("LoRA Layers", value: $document.recipe.loraNumLayers, in: 2...28, step: 2)
-              .labelsHidden()
-          }
-        }
+        EditableIntStepperRow(
+          label: "LoRA Layers",
+          accessibilityName: "LoRA layers",
+          value: $document.recipe.loraNumLayers,
+          range: RecipeInputValidation.loraLayersRange,
+          step: 2,
+          fieldWidth: 48
+        )
 
-        LabeledContent("Total Steps") {
-          HStack(spacing: 6) {
-            Text("\(document.recipe.totalSteps)")
-              .font(DesignTokens.Typography.monoBody)
-              .monoNumeric()
-              .frame(minWidth: 36, alignment: .trailing)
-            Stepper("Total Steps", value: $document.recipe.totalSteps, in: 5...500, step: 5)
-              .labelsHidden()
+        EditableIntStepperRow(
+          label: "Total Steps",
+          accessibilityName: "Total steps",
+          value: $document.recipe.totalSteps,
+          range: RecipeInputValidation.totalStepsRange,
+          step: 5,
+          fieldWidth: 58
+        )
+      } header: {
+        Text("Hyperparameters")
+      } footer: {
+        HStack(spacing: 4) {
+          if isHighMemoryBudget {
+            Image(systemName: "exclamationmark.triangle.fill")
+              .font(.caption2)
+              .accessibilityHidden(true)
           }
+          Text(batchBudgetCaption)
+            .font(.caption2)
+            .monoNumeric()
         }
+        .foregroundStyle(isHighMemoryBudget ? DesignTokens.Colors.positiveAmber : DesignTokens.Colors.textTertiary)
       }
       .disabled(isLocked)
 
@@ -231,6 +235,14 @@ struct RecipeInspectorView: View {
     .formStyle(.grouped)
   }
 
+  private var batchBudgetCaption: String {
+    let formatted = tokenBudget.formatted(.number)
+    if isHighMemoryBudget {
+      return "Batch budget: G × L = \(formatted) max tokens/step · High Unified Memory"
+    }
+    return "Batch budget: G × L = \(formatted) max tokens/step"
+  }
+
   private var datasetDisplayName: String {
     if let path = document.recipe.datasetPath, !path.isEmpty {
       return URL(filePath: path).lastPathComponent
@@ -269,5 +281,241 @@ struct RecipeInspectorView: View {
     case .end:
       collection.append(contentsOf: moved)
     }
+  }
+}
+
+private struct EditableIntStepperRow: View {
+  let label: String
+  let accessibilityName: String
+  @Binding var value: Int
+  let range: ClosedRange<Int>
+  let step: Int
+  let fieldWidth: CGFloat
+
+  @State private var text = ""
+  @FocusState private var isFocused: Bool
+
+  private var isInvalidDraft: Bool {
+    isFocused && !text.isEmpty && !RecipeInputValidation.isValidIntInput(text)
+  }
+
+  var body: some View {
+    LabeledContent(label) {
+      HStack(spacing: 6) {
+        TextField(accessibilityName, text: $text)
+          .textFieldStyle(.roundedBorder)
+          .font(DesignTokens.Typography.monoBody)
+          .monoNumeric()
+          .multilineTextAlignment(.trailing)
+          .frame(width: fieldWidth)
+          .focused($isFocused)
+          .overlay {
+            if isInvalidDraft {
+              RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .strokeBorder(DesignTokens.Colors.negativeCrimson, lineWidth: 1)
+            }
+          }
+          .help("Range \(range.lowerBound)–\(range.upperBound)")
+          .accessibilityLabel(accessibilityName)
+          .onSubmit(commitText)
+          .onChange(of: isFocused) { _, focused in
+            if !focused {
+              commitText()
+            }
+          }
+
+        Stepper(accessibilityName, value: $value, in: range, step: step)
+          .labelsHidden()
+      }
+    }
+    .onAppear {
+      text = "\(value)"
+    }
+    .onChange(of: value) { _, newValue in
+      let clamped = RecipeInputValidation.clampInt(newValue, to: range)
+      if clamped != newValue {
+        value = clamped
+      }
+      if !isFocused {
+        text = "\(clamped)"
+      }
+    }
+  }
+
+  private func commitText() {
+    let clamped = RecipeInputValidation.parseAndClampInt(text, in: range, fallback: value)
+    if clamped != value {
+      value = clamped
+    }
+    text = "\(clamped)"
+  }
+}
+
+private struct EditableMaxTokensRow: View {
+  @Binding var value: Int
+  @State private var text = ""
+  @FocusState private var isFocused: Bool
+
+  private var isInvalidDraft: Bool {
+    isFocused && !text.isEmpty && !RecipeInputValidation.isValidIntInput(text)
+  }
+
+  var body: some View {
+    LabeledContent("Max Tokens (L)") {
+      HStack(spacing: 4) {
+        TextField("Max tokens", text: $text)
+          .textFieldStyle(.roundedBorder)
+          .font(DesignTokens.Typography.monoBody)
+          .monoNumeric()
+          .multilineTextAlignment(.trailing)
+          .frame(width: 64)
+          .focused($isFocused)
+          .overlay {
+            if isInvalidDraft {
+              RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .strokeBorder(DesignTokens.Colors.negativeCrimson, lineWidth: 1)
+            }
+          }
+          .help("Enter 32–4096 tokens or pick a preset")
+          .accessibilityLabel("Max completion tokens")
+          .onSubmit(commitText)
+          .onChange(of: isFocused) { _, focused in
+            if !focused {
+              commitText()
+            }
+          }
+
+        Menu {
+          ForEach(RecipeInputValidation.maxTokenPresets, id: \.self) { preset in
+            Button {
+              value = preset
+              text = "\(preset)"
+            } label: {
+              if value == preset {
+                Label("\(preset)", systemImage: "checkmark")
+              } else {
+                Text("\(preset)")
+              }
+            }
+          }
+        } label: {
+          Image(systemName: "chevron.down")
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(DesignTokens.Colors.textSecondary)
+            .frame(width: 18, height: 20)
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Choose a Max Tokens preset")
+        .accessibilityLabel("Max tokens presets")
+      }
+    }
+    .onAppear {
+      text = "\(value)"
+    }
+    .onChange(of: value) { _, newValue in
+      let clamped = RecipeInputValidation.clampMaxTokens(newValue)
+      if clamped != newValue {
+        value = clamped
+      }
+      if !isFocused {
+        text = "\(clamped)"
+      }
+    }
+  }
+
+  private func commitText() {
+    let clamped = RecipeInputValidation.parseAndClampMaxTokens(text, fallback: value)
+    if clamped != value {
+      value = clamped
+    }
+    text = "\(clamped)"
+  }
+}
+
+private struct EditableLearningRateRow: View {
+  @Binding var value: Double
+  @State private var text = ""
+  @FocusState private var isFocused: Bool
+
+  private var isInvalidDraft: Bool {
+    isFocused && !text.isEmpty && RecipeInputValidation.parseLearningRate(text) == nil
+  }
+
+  var body: some View {
+    LabeledContent("Learning Rate") {
+      HStack(spacing: 4) {
+        TextField("Learning rate", text: $text)
+          .textFieldStyle(.roundedBorder)
+          .font(DesignTokens.Typography.monoBody)
+          .monoNumeric()
+          .multilineTextAlignment(.trailing)
+          .frame(width: 78)
+          .focused($isFocused)
+          .overlay {
+            if isInvalidDraft {
+              RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .strokeBorder(DesignTokens.Colors.negativeCrimson, lineWidth: 1)
+            }
+          }
+          .help("Accepts scientific or decimal input, e.g. 3e-6 or 0.00001 (1e-7 to 1e-2)")
+          .accessibilityLabel("Learning rate")
+          .onSubmit(commitText)
+          .onChange(of: isFocused) { _, focused in
+            if !focused {
+              commitText()
+            }
+          }
+
+        Menu {
+          ForEach(RecipeInputValidation.learningRatePresets, id: \.self) { preset in
+            Button {
+              value = preset
+              text = RecipeInputValidation.formatLearningRate(preset)
+            } label: {
+              let labelText = RecipeInputValidation.formatLearningRate(preset)
+              if abs(value - preset) <= preset * 0.01 {
+                Label(labelText, systemImage: "checkmark")
+              } else {
+                Text(labelText)
+              }
+            }
+          }
+        } label: {
+          Image(systemName: "chevron.down")
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(DesignTokens.Colors.textSecondary)
+            .frame(width: 18, height: 20)
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Choose a Learning Rate preset")
+        .accessibilityLabel("Learning rate presets")
+      }
+    }
+    .onAppear {
+      text = RecipeInputValidation.formatLearningRate(value)
+    }
+    .onChange(of: value) { _, newValue in
+      let clamped = RecipeInputValidation.clampLearningRate(newValue)
+      if clamped != newValue {
+        value = clamped
+      }
+      if !isFocused {
+        text = RecipeInputValidation.formatLearningRate(clamped)
+      }
+    }
+  }
+
+  private func commitText() {
+    let clamped = RecipeInputValidation.parseAndClampLearningRate(text, fallback: value)
+    if clamped != value {
+      value = clamped
+    }
+    text = RecipeInputValidation.formatLearningRate(clamped)
   }
 }
