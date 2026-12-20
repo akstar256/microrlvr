@@ -11,27 +11,27 @@ struct MemoryStatusBarView: View {
 
       Divider()
         .frame(height: 12)
-        .overlay(DesignTokens.Colors.hairline)
 
       if let chipName, !chipName.isEmpty {
         Text(chipName)
-          .font(DesignTokens.Typography.monoLabel)
+          .font(DesignTokens.Typography.caption)
+          .fontWeight(.medium)
           .foregroundStyle(DesignTokens.Colors.textPrimary)
           .lineLimit(1)
       }
 
       MemoryReadoutItem(
-        label: "APP",
+        label: "App",
         value: MemorySnapshot.formatMiB(snapshot.processFootprintBytes)
       )
 
       MemoryReadoutItem(
-        label: "WIRED",
+        label: "Wired",
         value: MemorySnapshot.formatGiB(snapshot.systemWiredBytes)
       )
 
       MemoryReadoutItem(
-        label: "METAL",
+        label: "Metal",
         value: MemorySnapshot.formatMiB(snapshot.metalAllocatedBytes)
       )
 
@@ -44,19 +44,22 @@ struct MemoryStatusBarView: View {
         pressureLevel: snapshot.pressureLevel
       )
 
-      Text("\(MemorySnapshot.formatGiB(snapshot.physicalMemoryBytes, decimals: 0)) UNIFIED")
-        .font(DesignTokens.Typography.monoLabel)
-        .monoNumeric()
-        .foregroundStyle(DesignTokens.Colors.textSecondary)
-        .lineLimit(1)
+      HStack(spacing: 4) {
+        Text(MemorySnapshot.formatGiB(snapshot.physicalMemoryBytes, decimals: 0))
+          .font(DesignTokens.Typography.monoLabel)
+          .monoNumeric()
+          .foregroundStyle(DesignTokens.Colors.textPrimary)
+        Text("Unified")
+          .font(DesignTokens.Typography.caption)
+          .foregroundStyle(DesignTokens.Colors.textSecondary)
+      }
+      .lineLimit(1)
     }
-    .padding(.horizontal, DesignTokens.Spacing.md)
-    .frame(height: 28)
-    .background(DesignTokens.Colors.instrumentSurface)
+    .padding(.horizontal, DesignTokens.Spacing.lg)
+    .frame(height: 30)
+    .background(.bar)
     .overlay(alignment: .top) {
-      Rectangle()
-        .fill(DesignTokens.Colors.hairline)
-        .frame(height: 1)
+      Divider()
     }
     .accessibilityElement(children: .combine)
     .accessibilityLabel("Unified Memory status")
@@ -88,8 +91,9 @@ private struct StatusPressureIndicator: View {
         .fill(dotColor)
         .frame(width: 6, height: 6)
         .accessibilityHidden(true)
-      Text(level.label.uppercased())
-        .font(DesignTokens.Typography.monoLabel)
+      Text(level.label)
+        .font(DesignTokens.Typography.caption)
+        .fontWeight(.medium)
         .foregroundStyle(textColor)
     }
   }
@@ -102,8 +106,8 @@ private struct MemoryReadoutItem: View {
   var body: some View {
     HStack(spacing: 4) {
       Text(label)
-        .font(DesignTokens.Typography.monoLabel)
-        .foregroundStyle(DesignTokens.Colors.textTertiary)
+        .font(DesignTokens.Typography.caption)
+        .foregroundStyle(DesignTokens.Colors.textSecondary)
       Text(value)
         .font(DesignTokens.Typography.monoLabel)
         .monoNumeric()
@@ -129,17 +133,17 @@ private struct MemoryBudgetGauge: View {
 
   var body: some View {
     let ceiling = max(workingSetBytes, budgetBytes, 1)
-    let fillFraction = min(1.0, max(0.015, Double(footprintBytes) / Double(ceiling)))
+    let fillFraction = min(1.0, max(0.02, Double(footprintBytes) / Double(ceiling)))
     let budgetFraction = min(1.0, Double(budgetBytes) / Double(ceiling))
 
     HStack(spacing: 6) {
       GeometryReader { proxy in
         ZStack(alignment: .leading) {
-          RoundedRectangle(cornerRadius: 2, style: .continuous)
+          Capsule()
             .fill(DesignTokens.Colors.controlWell)
-          RoundedRectangle(cornerRadius: 2, style: .continuous)
+          Capsule()
             .fill(fillColor)
-            .frame(width: max(2, proxy.size.width * fillFraction))
+            .frame(width: max(3, proxy.size.width * fillFraction))
           Rectangle()
             .fill(DesignTokens.Colors.positiveAmber)
             .frame(width: 1, height: 10)
@@ -149,11 +153,16 @@ private struct MemoryBudgetGauge: View {
       .frame(width: 96, height: 6)
       .accessibilityHidden(true)
 
-      Text("WS \(MemorySnapshot.formatGiB(workingSetBytes, decimals: 1))")
-        .font(DesignTokens.Typography.monoLabel)
-        .monoNumeric()
-        .foregroundStyle(DesignTokens.Colors.textTertiary)
-        .lineLimit(1)
+      HStack(spacing: 3) {
+        Text("Working Set")
+          .font(DesignTokens.Typography.caption)
+          .foregroundStyle(DesignTokens.Colors.textTertiary)
+        Text(MemorySnapshot.formatGiB(workingSetBytes, decimals: 1))
+          .font(DesignTokens.Typography.monoLabel)
+          .monoNumeric()
+          .foregroundStyle(DesignTokens.Colors.textSecondary)
+      }
+      .lineLimit(1)
     }
   }
 }

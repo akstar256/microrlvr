@@ -42,6 +42,14 @@ struct PythonEnvProbeTests {
     #expect(report.issues.contains { $0.id == "models-missing" && $0.severity == .warning })
   }
 
+  @Test func `Resolves default Python path dynamically from home directory`() {
+    let expected = FileManager.default.homeDirectoryForCurrentUser
+      .appending(path: "MicroRLVREnv/.venv/bin/python")
+      .path()
+    #expect(ProbeSettings.defaultPythonPath == expected)
+    #expect(ProbeSettings.defaultPythonPath.hasSuffix("/MicroRLVREnv/.venv/bin/python"))
+  }
+
   @Test func `Scans cached Hugging Face models without double-counting symlinked blobs`() throws {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appending(path: "microrlvr-hf-fixture-\(UUID().uuidString)")

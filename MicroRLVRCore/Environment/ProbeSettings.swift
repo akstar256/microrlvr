@@ -1,7 +1,12 @@
 import Foundation
 
 public enum ProbeSettings {
-  public static let defaultPythonPath = "/Users/ameykaulavkar/MicroRLVREnv/.venv/bin/python"
+  public static var defaultPythonPath: String {
+    FileManager.default.homeDirectoryForCurrentUser
+      .appending(path: "MicroRLVREnv/.venv/bin/python")
+      .path()
+  }
+
   public static let defaultStarterModelID = RLVRRecipe.defaultStarterModelID
 
   public static let pythonPathKey = "microrlvr.pythonInterpreterPath"

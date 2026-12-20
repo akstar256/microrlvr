@@ -1,3 +1,4 @@
+#if DEBUG
 import MicroRLVRCore
 import SwiftUI
 
@@ -20,25 +21,30 @@ struct DesignSystemAuditView: View {
 
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: DesignTokens.Spacing.lg) {
-        VStack(alignment: .leading, spacing: 4) {
-          Text("Design Tokens & WCAG AA Audit")
-            .font(.system(size: 20, weight: .semibold))
+      VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 3) {
+          Text("Design System Audit")
+            .font(.title2.weight(.semibold))
             .foregroundStyle(DesignTokens.Colors.textPrimary)
-          Text("Warm obsidian-graphite instrument palette with functional accents only. Contrast ratios are computed live from linear sRGB luminance.")
-            .font(DesignTokens.Typography.body)
+          Text("Debug reference for MicroRLVR's warm graphite palette, functional accents, and live linear-sRGB WCAG AA contrast ratios.")
+            .font(.subheadline)
             .foregroundStyle(DesignTokens.Colors.textSecondary)
         }
 
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
-          SectionEyebrow(title: "SURFACE RAMP")
+          Text("Surface Ramp")
+            .font(.headline)
+            .foregroundStyle(DesignTokens.Colors.textPrimary)
           HStack(spacing: 0) {
             ForEach(Array(surfaceTokens.enumerated()), id: \.offset) { index, token in
               VStack(alignment: .leading, spacing: 6) {
-                RoundedRectangle(cornerRadius: DesignTokens.Radii.sm, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                   .fill(token.color.color)
                   .frame(height: 36)
-                  .instrumentHairlineBorder(cornerRadius: DesignTokens.Radii.sm)
+                  .overlay {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                      .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
+                  }
                 Text(token.name)
                   .font(DesignTokens.Typography.monoLabel)
                   .foregroundStyle(DesignTokens.Colors.textPrimary)
@@ -49,23 +55,32 @@ struct DesignSystemAuditView: View {
               .padding(DesignTokens.Spacing.md)
               .frame(maxWidth: .infinity, alignment: .leading)
               if index < surfaceTokens.count - 1 {
-                VerticalHairline()
+                Divider()
+                  .padding(.vertical, 10)
               }
             }
           }
-          .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: DesignTokens.Radii.md, style: .continuous))
-          .instrumentHairlineBorder()
+          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+          .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+              .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
+          }
         }
 
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
-          SectionEyebrow(title: "FUNCTIONAL ACCENT TOKENS")
+          Text("Functional Accent Tokens")
+            .font(.headline)
+            .foregroundStyle(DesignTokens.Colors.textPrimary)
           VStack(spacing: 0) {
             ForEach(Array(accentTokens.enumerated()), id: \.offset) { index, token in
               HStack(spacing: DesignTokens.Spacing.md) {
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
                   .fill(token.color.color)
                   .frame(width: 24, height: 14)
-                  .instrumentHairlineBorder(cornerRadius: 3)
+                  .overlay {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                      .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
+                  }
                 Text(token.name)
                   .font(DesignTokens.Typography.monoBody)
                   .foregroundStyle(DesignTokens.Colors.textPrimary)
@@ -75,28 +90,34 @@ struct DesignSystemAuditView: View {
                   .foregroundStyle(DesignTokens.Colors.textSecondary)
                   .frame(width: 72, alignment: .leading)
                 Text(token.usage)
-                  .font(DesignTokens.Typography.caption)
+                  .font(.subheadline)
                   .foregroundStyle(DesignTokens.Colors.textSecondary)
                 Spacer()
               }
-              .padding(.horizontal, DesignTokens.Spacing.md)
+              .padding(.horizontal, DesignTokens.Spacing.lg)
               .padding(.vertical, 9)
               if index < accentTokens.count - 1 {
-                HorizontalHairline()
+                Divider()
+                  .padding(.leading, DesignTokens.Spacing.lg)
               }
             }
           }
-          .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: DesignTokens.Radii.md, style: .continuous))
-          .instrumentHairlineBorder()
+          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+          .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+              .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
+          }
         }
 
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
           let failingCount = DesignTokens.textContrastChecks.filter { !$0.passesAA }.count
           HStack {
-            SectionEyebrow(title: "WCAG AA CONTRAST MATRIX (\(DesignTokens.textContrastChecks.count) PAIRS)")
+            Text("WCAG AA Contrast Matrix (\(DesignTokens.textContrastChecks.count) Pairs)")
+              .font(.headline)
+              .foregroundStyle(DesignTokens.Colors.textPrimary)
             Spacer()
-            Text(failingCount == 0 ? "ALL PASS (>= 4.5:1)" : "\(failingCount) FAIL")
-              .font(DesignTokens.Typography.monoLabel)
+            Text(failingCount == 0 ? "All Pass (≥ 4.5:1)" : "\(failingCount) Failing")
+              .font(.subheadline.weight(.medium))
               .foregroundStyle(failingCount == 0 ? DesignTokens.Colors.verifiedTeal : DesignTokens.Colors.crimsonText)
           }
 
@@ -107,8 +128,11 @@ struct DesignSystemAuditView: View {
                   .font(DesignTokens.Typography.monoReadout)
                   .foregroundStyle(check.foreground.color)
                   .frame(width: 34, height: 22)
-                  .background(check.background.color, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
-                  .instrumentHairlineBorder(cornerRadius: 3)
+                  .background(check.background.color, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                  .overlay {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                      .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
+                  }
 
                 Text("\(check.foregroundName) on \(check.backgroundName)")
                   .font(DesignTokens.Typography.monoBody)
@@ -121,25 +145,30 @@ struct DesignSystemAuditView: View {
                   .monoNumeric()
                   .foregroundStyle(DesignTokens.Colors.textSecondary)
 
-                Text(check.passesAAA ? "AAA" : (check.passesAA ? "AA" : "FAIL"))
-                  .font(DesignTokens.Typography.monoLabel)
+                Text(check.passesAAA ? "AAA" : (check.passesAA ? "AA" : "Fail"))
+                  .font(.caption.weight(.semibold))
                   .foregroundStyle(check.passesAA ? DesignTokens.Colors.verifiedTeal : DesignTokens.Colors.crimsonText)
                   .frame(width: 34, alignment: .trailing)
               }
-              .padding(.horizontal, DesignTokens.Spacing.md)
+              .padding(.horizontal, DesignTokens.Spacing.lg)
               .padding(.vertical, 6)
               if index < DesignTokens.textContrastChecks.count - 1 {
-                HorizontalHairline()
+                Divider()
+                  .padding(.leading, DesignTokens.Spacing.lg)
               }
             }
           }
-          .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: DesignTokens.Radii.md, style: .continuous))
-          .instrumentHairlineBorder()
+          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+          .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+              .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
+          }
         }
       }
       .padding(DesignTokens.Spacing.xl)
       .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .background(DesignTokens.Colors.canvasVoid)
+    .background(DesignTokens.Colors.canvasVoid.opacity(0.45))
   }
 }
+#endif

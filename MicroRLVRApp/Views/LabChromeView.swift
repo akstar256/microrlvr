@@ -3,26 +3,37 @@ import MicroRLVRCore
 import MicroRLVRMetal
 import SwiftUI
 
-enum Phase0CanvasMode: String, CaseIterable, Identifiable {
-  case environmentProbe
-  case designTokens
+enum WorkspaceSection: String, CaseIterable, Identifiable {
+  case environment
 
   var id: String { rawValue }
 
   var title: String {
     switch self {
-    case .environmentProbe: "Environment Probe"
-    case .designTokens: "Design Tokens"
+    case .environment: "Environment"
     }
   }
 
   var systemImage: String {
     switch self {
-    case .environmentProbe: "cpu"
-    case .designTokens: "circle.lefthalf.filled"
+    case .environment: "cpu"
     }
   }
 }
+
+private struct UpcomingSectionItem: Identifiable {
+  let id: String
+  let title: String
+  let systemImage: String
+  let milestone: String
+}
+
+private let upcomingSections: [UpcomingSectionItem] = [
+  UpcomingSectionItem(id: "field", title: "Rollout Field", systemImage: "waveform.path.ecg", milestone: "Phase 4"),
+  UpcomingSectionItem(id: "dynamics", title: "Training Dynamics", systemImage: "chart.xyaxis.line", milestone: "Phase 4"),
+  UpcomingSectionItem(id: "tokens", title: "Token Microscope", systemImage: "text.alignleft", milestone: "Phase 4"),
+  UpcomingSectionItem(id: "arena", title: "Ablation Arena", systemImage: "square.split.2x1", milestone: "Phase 5"),
+]
 
 struct LabChromeView: View {
   @Bindable var document: MicroRLVRExperimentDocument
@@ -31,69 +42,73 @@ struct LabChromeView: View {
   @AppStorage(ProbeSettings.starterModelIDKey) private var configuredStarterModelID = ProbeSettings.defaultStarterModelID
 
   @State private var memoryMonitor = MachMemoryMonitor()
-  @State private var canvasMode: Phase0CanvasMode = .environmentProbe
+  @State private var selectedSection: WorkspaceSection? = .environment
   @State private var columnVisibility: NavigationSplitViewVisibility = .all
+  @State private var isInspectorPresented = true
   @State private var probeReport: PythonEnvironmentReport?
   @State private var isProbing = false
   @State private var metalSummary = MetalCapabilities.probe()
 
   var body: some View {
-    VStack(spacing: 0) {
-      NavigationSplitView(columnVisibility: $columnVisibility) {
-        LabSidebarView(
-          document: document,
-          canvasMode: $canvasMode,
-          report: probeReport
-        )
-        .navigationSplitViewColumnWidth(min: 248, ideal: 272, max: 320)
-        .background(GraphiteMaterialView(material: .sidebar, blendingMode: .behindWindow))
-      } detail: {
-        Group {
-          switch canvasMode {
-          case .environmentProbe:
-            OnboardingProbeView(
-              report: probeReport,
-              isProbing: isProbing,
-              metalMaxBufferBytes: metalSummary.maxBufferLengthBytes,
-              onRunProbe: {
-                Task { await runProbe() }
-              },
-              onChoosePython: choosePythonInterpreter,
-              onResetPython: resetPythonInterpreter
-            )
-          case .designTokens:
-            DesignSystemAuditView()
-          }
-        }
-        .animation(DesignTokens.Motion.crispSpring, value: canvasMode)
-      }
-      .navigationSplitViewStyle(.balanced)
-      .toolbar {
-        ToolbarItem(placement: .navigation) {
-          Text("Phase 0")
-            .font(DesignTokens.Typography.monoLabel)
-            .foregroundStyle(DesignTokens.Colors.positiveAmber)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(DesignTokens.Colors.controlWell, in: RoundedRectangle(cornerRadius: DesignTokens.Radii.sm, style: .continuous))
-            .instrumentHairlineBorder(cornerRadius: DesignTokens.Radii.sm)
-        }
-
-        ToolbarItemGroup(placement: .primaryAction) {
-          Button("Re-Probe", systemImage: "arrow.clockwise") {
-            Task { await runProbe() }
-          }
-          .disabled(isProbing)
-          .accessibilityLabel("Re-probe Python and Metal environment")
-        }
-      }
-
-      MemoryStatusBarView(
-        snapshot: memoryMonitor.latest,
-        chipName: probeReport?.hardware.chipName
+    NavigationSplitView(columnVisibility: $columnVisibility) {
+      LabSidebarView(
+        selectedSection: $selectedSection,
+        report: probeReport
       )
+      .navigationSplitViewColumnWidth(min: 200, ideal: 224, max: 268)
+    } detail: {
+      OnboardingProbeView(
+        report: probeReport,
+        isProbing: isProbing,
+        metalMaxBufferBytes: metalSummary.maxBufferLengthBytes,
+        onRunProbe: {
+          Task { await runProbe() }
+        },
+        onChoosePython: choosePythonInterpreter,
+        onResetPython: resetPythonInterpreter
+      )
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        MemoryStatusBarView(
+          snapshot: memoryMonitor.latest,
+          chipName: probeReport?.hardware.chipName
+        )
+      }
+      .inspector(isPresented: $isInspectorPresented) {
+        RecipeInspectorView(document: document)
+          .inspectorColumnWidth(min: 260, ideal: 280, max: 300)
+      }
     }
-    .frame(minWidth: 980, minHeight: 620)
+    .navigationSplitViewStyle(.balanced)
+    .navigationTitle(document.manifest.name)
+    .navigationSubtitle(document.recipe.modelID)
+    .toolbar {
+      ToolbarItem(placement: .principal) {
+        Picker("Workspace Mode", selection: $selectedSection) {
+          ForEach(WorkspaceSection.allCases) { section in
+            Text(section.title).tag(Optional(section))
+          }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .accessibilityLabel("Workspace mode")
+      }
+
+      ToolbarItemGroup(placement: .primaryAction) {
+        Button("Re-Probe", systemImage: "arrow.clockwise") {
+          Task { await runProbe() }
+        }
+        .disabled(isProbing)
+        .help("Re-probe Python and Metal environment")
+        .accessibilityLabel("Re-probe Python and Metal environment")
+
+        Button("Inspector", systemImage: "sidebar.trailing") {
+          isInspectorPresented.toggle()
+        }
+        .help("Show or hide recipe inspector")
+        .accessibilityLabel("Show or hide recipe inspector")
+      }
+    }
+    .frame(minWidth: 1020, minHeight: 640)
     .preferredColorScheme(.dark)
     .task {
       memoryMonitor.startPolling()
@@ -167,162 +182,126 @@ struct LabChromeView: View {
 }
 
 private struct LabSidebarView: View {
-  @Bindable var document: MicroRLVRExperimentDocument
-  @Binding var canvasMode: Phase0CanvasMode
+  @Binding var selectedSection: WorkspaceSection?
   let report: PythonEnvironmentReport?
 
+  private var issueCount: Int {
+    report?.issues.count ?? 0
+  }
+
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: DesignTokens.Spacing.lg) {
-        VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
-          SectionEyebrow(title: "EXPERIMENT PACKAGE")
-          TextField("Experiment name", text: $document.manifest.name)
-            .font(DesignTokens.Typography.panelTitle)
-            .textFieldStyle(.plain)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(DesignTokens.Colors.controlWell, in: RoundedRectangle(cornerRadius: DesignTokens.Radii.sm, style: .continuous))
-            .instrumentHairlineBorder(cornerRadius: DesignTokens.Radii.sm)
-
-          HStack {
-            Text(".microrlvr")
-              .font(DesignTokens.Typography.monoLabel)
-              .foregroundStyle(DesignTokens.Colors.textSecondary)
-            Spacer()
-            Text("schema v\(document.manifest.schemaVersion)")
-              .font(DesignTokens.Typography.monoLabel)
-              .foregroundStyle(DesignTokens.Colors.textTertiary)
-          }
-        }
-
-        HorizontalHairline()
-
-        VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
-          SectionEyebrow(title: "WORKSPACE")
-          ForEach(Phase0CanvasMode.allCases) { mode in
-            SidebarNavRow(
-              mode: mode,
-              isSelected: canvasMode == mode,
-              badge: mode == .environmentProbe ? probeBadge : nil,
-              badgeColor: mode == .environmentProbe ? probeBadgeColor : DesignTokens.Colors.slateText
-            ) {
-              canvasMode = mode
-            }
-          }
-        }
-
-        HorizontalHairline()
-
-        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
-          SectionEyebrow(title: "RECIPE SKELETON")
-
-          VStack(alignment: .leading, spacing: 4) {
-            Text("Algorithm")
-              .font(DesignTokens.Typography.caption)
-              .foregroundStyle(DesignTokens.Colors.textSecondary)
-            Picker("Algorithm", selection: $document.recipe.algorithm) {
-              ForEach(AlgorithmVariant.allCases) { variant in
-                Text(variant.displayName).tag(variant)
-              }
-            }
-            .pickerStyle(.menu)
-            .labelsHidden()
-          }
-
-          VStack(alignment: .leading, spacing: 2) {
-            Text("Base Model")
-              .font(DesignTokens.Typography.caption)
-              .foregroundStyle(DesignTokens.Colors.textSecondary)
-            Text(document.recipe.modelID)
-              .font(DesignTokens.Typography.monoLabel)
-              .foregroundStyle(DesignTokens.Colors.textPrimary)
-              .lineLimit(1)
-              .truncationMode(.middle)
-          }
-
-          HStack {
-            Text("Group G / Max L")
-              .font(DesignTokens.Typography.caption)
-              .foregroundStyle(DesignTokens.Colors.textSecondary)
-            Spacer()
-            Text("\(document.recipe.groupSize) / \(document.recipe.maxCompletionTokens)")
-              .font(DesignTokens.Typography.monoLabel)
-              .monoNumeric()
-              .foregroundStyle(DesignTokens.Colors.textPrimary)
-          }
-
-          VStack(alignment: .leading, spacing: 4) {
-            Text("Verifier Domains (Phase 1)")
-              .font(DesignTokens.Typography.caption)
-              .foregroundStyle(DesignTokens.Colors.textSecondary)
-            ForEach(document.recipe.verifierOrder) { domain in
-              HStack(spacing: 6) {
-                Image(systemName: domain.systemImage)
-                  .font(.system(size: 11))
-                  .foregroundStyle(DesignTokens.Colors.slateText)
-                  .frame(width: 14)
-                  .accessibilityHidden(true)
-                Text(domain.displayName)
-                  .font(DesignTokens.Typography.caption)
-                  .foregroundStyle(DesignTokens.Colors.textSecondary)
-                Spacer()
-              }
-            }
-          }
+    List(selection: $selectedSection) {
+      Section("Workspace") {
+        ForEach(WorkspaceSection.allCases) { section in
+          Label(section.title, systemImage: section.systemImage)
+            .tag(Optional(section))
+            .badge(issueCount)
         }
       }
-      .padding(DesignTokens.Spacing.md)
-      .frame(maxWidth: .infinity, alignment: .leading)
+
+      Section("Microscope") {
+        ForEach(upcomingSections) { item in
+          Label {
+            HStack {
+              Text(item.title)
+              Spacer()
+              Text(item.milestone)
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+            }
+          } icon: {
+            Image(systemName: item.systemImage)
+          }
+          .foregroundStyle(.secondary)
+          .disabled(true)
+        }
+      }
     }
-    .scrollContentBackground(.hidden)
-  }
-
-  private var probeBadge: String? {
-    guard let report else { return nil }
-    return report.isReadyForTraining ? "OK" : "!"
-  }
-
-  private var probeBadgeColor: Color {
-    guard let report else { return DesignTokens.Colors.slateText }
-    return report.isReadyForTraining ? DesignTokens.Colors.verifiedTeal : DesignTokens.Colors.crimsonText
+    .listStyle(.sidebar)
   }
 }
 
-private struct SidebarNavRow: View {
-  let mode: Phase0CanvasMode
-  let isSelected: Bool
-  let badge: String?
-  let badgeColor: Color
-  let action: () -> Void
+private struct RecipeInspectorView: View {
+  @Bindable var document: MicroRLVRExperimentDocument
 
   var body: some View {
-    Button(action: action) {
-      HStack(spacing: 8) {
-        Image(systemName: mode.systemImage)
-          .font(.system(size: 12, weight: .medium))
-          .foregroundStyle(isSelected ? DesignTokens.Colors.positiveAmber : DesignTokens.Colors.textSecondary)
-          .frame(width: 16)
-          .accessibilityHidden(true)
-        Text(mode.title)
-          .font(DesignTokens.Typography.body)
-          .foregroundStyle(isSelected ? DesignTokens.Colors.textPrimary : DesignTokens.Colors.textSecondary)
-        Spacer()
-        if let badge {
-          Text(badge)
-            .font(DesignTokens.Typography.monoLabel)
-            .foregroundStyle(badgeColor)
+    Form {
+      Section("Experiment") {
+        TextField("Name", text: $document.manifest.name)
+        LabeledContent("Package") {
+          Text(".microrlvr")
+            .font(DesignTokens.Typography.monoBody)
+            .foregroundStyle(DesignTokens.Colors.textSecondary)
+        }
+        LabeledContent("Schema") {
+          Text("v\(document.manifest.schemaVersion)")
+            .font(DesignTokens.Typography.monoBody)
+            .monoNumeric()
+            .foregroundStyle(DesignTokens.Colors.textSecondary)
         }
       }
-      .padding(.horizontal, 8)
-      .padding(.vertical, 6)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .background(
-        isSelected ? DesignTokens.Colors.controlWell : Color.clear,
-        in: RoundedRectangle(cornerRadius: DesignTokens.Radii.sm, style: .continuous)
-      )
-      .contentShape(Rectangle())
+
+      Section("Recipe") {
+        Picker("Algorithm", selection: $document.recipe.algorithm) {
+          ForEach(AlgorithmVariant.allCases) { variant in
+            Text(variant.displayName).tag(variant)
+          }
+        }
+        .pickerStyle(.menu)
+
+        LabeledContent("Base Model") {
+          Text(document.recipe.modelID)
+            .font(DesignTokens.Typography.monoLabel)
+            .foregroundStyle(DesignTokens.Colors.textPrimary)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .help(document.recipe.modelID)
+        }
+
+        LabeledContent("Group Size") {
+          Text("\(document.recipe.groupSize)")
+            .font(DesignTokens.Typography.monoBody)
+            .monoNumeric()
+        }
+
+        LabeledContent("Max Length") {
+          Text("\(document.recipe.maxCompletionTokens) tok")
+            .font(DesignTokens.Typography.monoBody)
+            .monoNumeric()
+        }
+
+        LabeledContent("Learning Rate") {
+          Text(String(format: "%.1e", document.recipe.learningRate))
+            .font(DesignTokens.Typography.monoBody)
+            .monoNumeric()
+        }
+
+        LabeledContent("KL Beta") {
+          Text(String(format: "%.3f", document.recipe.klCoefficient))
+            .font(DesignTokens.Typography.monoBody)
+            .monoNumeric()
+        }
+
+        LabeledContent("LoRA Rank") {
+          Text("r=\(document.recipe.loraRank) · a=\(Int(document.recipe.loraAlpha))")
+            .font(DesignTokens.Typography.monoBody)
+            .monoNumeric()
+        }
+      }
+
+      Section("Verifier Domains") {
+        ForEach(document.recipe.verifierOrder) { domain in
+          LabeledContent {
+            Text("Phase 1")
+              .font(DesignTokens.Typography.caption)
+              .foregroundStyle(DesignTokens.Colors.textTertiary)
+          } label: {
+            Label(domain.displayName, systemImage: domain.systemImage)
+          }
+        }
+      }
     }
-    .buttonStyle(.plain)
+    .formStyle(.grouped)
   }
 }
 

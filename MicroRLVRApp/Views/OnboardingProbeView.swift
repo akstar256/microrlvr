@@ -11,22 +11,21 @@ struct OnboardingProbeView: View {
 
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: DesignTokens.Spacing.lg) {
+      VStack(alignment: .leading, spacing: 20) {
         ProbeHeaderSection(
           report: report,
-          isProbing: isProbing,
-          onRunProbe: onRunProbe
+          isProbing: isProbing
         )
 
         if let report {
-          HardwareStripSection(
+          HardwareCardSection(
             hardware: report.hardware,
             metalDeviceName: report.metalDeviceName,
             metalWorkingSetBytes: report.metalRecommendedWorkingSetBytes,
             metalMaxBufferBytes: metalMaxBufferBytes
           )
 
-          HStack(alignment: .top, spacing: DesignTokens.Spacing.md) {
+          HStack(alignment: .top, spacing: DesignTokens.Spacing.lg) {
             RuntimePackagesSection(
               uvPath: report.uvPath,
               pythonPath: report.pythonPath,
@@ -42,36 +41,35 @@ struct OnboardingProbeView: View {
               models: report.cachedModels,
               hubPath: PythonEnvProbe.defaultHuggingFaceHubURL().path()
             )
-            .frame(width: 310, alignment: .leading)
+            .frame(width: 288, alignment: .leading)
           }
 
-          ProbeIssuesSection(
+          DiagnosticsSection(
             issues: report.issues,
             isReady: report.isReadyForTraining,
             timestamp: report.timestamp
           )
         } else {
-          ProbeLoadingPanel(isProbing: isProbing, onRunProbe: onRunProbe)
+          ProbeLoadingCard(isProbing: isProbing, onRunProbe: onRunProbe)
         }
       }
       .padding(DesignTokens.Spacing.xl)
       .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .background(DesignTokens.Colors.canvasVoid)
+    .background(DesignTokens.Colors.canvasVoid.opacity(0.45))
   }
 }
 
 private struct ProbeHeaderSection: View {
   let report: PythonEnvironmentReport?
   let isProbing: Bool
-  let onRunProbe: () -> Void
 
-  private var statusLabel: String {
-    if isProbing { return "PROBING" }
-    guard let report else { return "IDLE" }
-    if report.isReadyForTraining && report.issues.isEmpty { return "READY" }
-    if report.isReadyForTraining { return "READY (WARNINGS)" }
-    return "ACTION REQUIRED"
+  private var statusTitle: String {
+    if isProbing { return "Scanning Environment…" }
+    guard let report else { return "Awaiting Probe" }
+    if report.isReadyForTraining && report.issues.isEmpty { return "Environment Ready" }
+    if report.isReadyForTraining { return "Ready with Warnings" }
+    return "Action Required"
   }
 
   private var statusSymbol: String {
@@ -99,48 +97,44 @@ private struct ProbeHeaderSection: View {
   }
 
   var body: some View {
-    HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Spacing.md) {
-      VStack(alignment: .leading, spacing: 4) {
+    HStack(alignment: .center, spacing: DesignTokens.Spacing.md) {
+      VStack(alignment: .leading, spacing: 3) {
         Text("Environment Probe")
-          .font(.system(size: 20, weight: .semibold))
+          .font(.title2.weight(.semibold))
           .foregroundStyle(DesignTokens.Colors.textPrimary)
-        Text("Pre-flight verification for Apple Silicon Unified Memory, Metal, uv/MLX runtime, and cached base weights.")
-          .font(DesignTokens.Typography.body)
+        Text("Verifies Apple Silicon Unified Memory, Metal limits, the local Python/MLX runtime, and cached base models.")
+          .font(.subheadline)
           .foregroundStyle(DesignTokens.Colors.textSecondary)
       }
 
       Spacer(minLength: DesignTokens.Spacing.md)
 
-      HStack(spacing: DesignTokens.Spacing.sm) {
-        HStack(spacing: 6) {
-          if isProbing {
-            ProgressView()
-              .controlSize(.small)
-          } else {
-            Image(systemName: statusSymbol)
-              .font(.system(size: 12, weight: .semibold))
-              .foregroundStyle(statusGraphicColor)
-              .accessibilityHidden(true)
-          }
-          Text(statusLabel)
-            .font(DesignTokens.Typography.monoLabel)
-            .foregroundStyle(statusTextColor)
+      HStack(spacing: 6) {
+        if isProbing {
+          ProgressView()
+            .controlSize(.small)
+        } else {
+          Image(systemName: statusSymbol)
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(statusGraphicColor)
+            .accessibilityHidden(true)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: DesignTokens.Radii.sm, style: .continuous))
-        .instrumentHairlineBorder(cornerRadius: DesignTokens.Radii.sm)
-
-        Button("Re-Probe", systemImage: "arrow.clockwise", action: onRunProbe)
-          .buttonStyle(.bordered)
-          .controlSize(.regular)
-          .disabled(isProbing)
+        Text(statusTitle)
+          .font(.subheadline.weight(.medium))
+          .foregroundStyle(statusTextColor)
+      }
+      .padding(.horizontal, 12)
+      .padding(.vertical, 6)
+      .background(.regularMaterial, in: Capsule())
+      .overlay {
+        Capsule()
+          .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
       }
     }
   }
 }
 
-private struct HardwareStripSection: View {
+private struct HardwareCardSection: View {
   let hardware: AppleSiliconHardwareInfo
   let metalDeviceName: String?
   let metalWorkingSetBytes: UInt64
@@ -148,40 +142,48 @@ private struct HardwareStripSection: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
-      SectionEyebrow(title: "HARDWARE & METAL")
+      Text("Hardware & Metal")
+        .font(.headline)
+        .foregroundStyle(DesignTokens.Colors.textPrimary)
 
       HStack(spacing: 0) {
         HardwareMetricCell(
-          label: "PROCESSOR",
+          label: "Processor",
           value: hardware.chipName,
           caption: "\(hardware.logicalCoreCount) logical cores · \(hardware.isAppleSilicon ? "ARM64" : "Non-ARM")",
           accent: hardware.isAppleSilicon ? DesignTokens.Colors.verifiedTeal : DesignTokens.Colors.crimsonText
         )
-        VerticalHairline()
+        Divider()
+          .padding(.vertical, 12)
         HardwareMetricCell(
-          label: "UNIFIED MEMORY",
+          label: "Unified Memory",
           value: MemorySnapshot.formatGiB(hardware.physicalMemoryBytes, decimals: 1),
-          caption: "Target training ceiling <= 12.0 GiB",
+          caption: "Target ceiling ≤ 12.0 GiB",
           accent: DesignTokens.Colors.textPrimary
         )
-        VerticalHairline()
+        Divider()
+          .padding(.vertical, 12)
         HardwareMetricCell(
-          label: "METAL DEVICE",
+          label: "Metal Device",
           value: metalDeviceName ?? "Unavailable",
           caption: "Working set \(MemorySnapshot.formatGiB(metalWorkingSetBytes, decimals: 2))",
           accent: metalDeviceName != nil ? DesignTokens.Colors.textPrimary : DesignTokens.Colors.crimsonText
         )
-        VerticalHairline()
+        Divider()
+          .padding(.vertical, 12)
         HardwareMetricCell(
-          label: "MAX BUFFER",
+          label: "Max Buffer",
           value: MemorySnapshot.formatGiB(metalMaxBufferBytes, decimals: 2),
           caption: hardware.osVersionString,
           accent: DesignTokens.Colors.textPrimary
         )
       }
       .frame(maxWidth: .infinity)
-      .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: DesignTokens.Radii.md, style: .continuous))
-      .instrumentHairlineBorder()
+      .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .overlay {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+          .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
+      }
     }
   }
 }
@@ -195,8 +197,8 @@ private struct HardwareMetricCell: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       Text(label)
-        .font(DesignTokens.Typography.monoLabel)
-        .foregroundStyle(DesignTokens.Colors.textTertiary)
+        .font(.subheadline)
+        .foregroundStyle(DesignTokens.Colors.textSecondary)
       Text(value)
         .font(DesignTokens.Typography.monoReadout)
         .monoNumeric()
@@ -204,12 +206,13 @@ private struct HardwareMetricCell: View {
         .lineLimit(1)
         .truncationMode(.tail)
       Text(caption)
-        .font(DesignTokens.Typography.caption)
+        .font(.caption)
         .monoNumeric()
-        .foregroundStyle(DesignTokens.Colors.textSecondary)
+        .foregroundStyle(DesignTokens.Colors.textTertiary)
         .lineLimit(1)
     }
-    .padding(DesignTokens.Spacing.md)
+    .padding(.horizontal, DesignTokens.Spacing.lg)
+    .padding(.vertical, 14)
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
@@ -225,25 +228,11 @@ private struct RuntimePackagesSection: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
-      SectionEyebrow(title: "PYTHON & MLX ENVIRONMENT")
-
-      VStack(alignment: .leading, spacing: 0) {
-        EnvironmentKeyValueRow(
-          label: "uv",
-          value: uvPath ?? "Not found in standard paths or PATH",
-          isOK: uvPath != nil,
-          isOptional: true
-        )
-        HorizontalHairline()
-        EnvironmentKeyValueRow(
-          label: "Python",
-          value: pythonVersion.map { "v\($0) · \(pythonPath)" } ?? pythonPath,
-          isOK: pythonExists,
-          isOptional: false
-        )
-
-        HorizontalHairline()
-
+      HStack {
+        Text("Python & MLX Runtime")
+          .font(.headline)
+          .foregroundStyle(DesignTokens.Colors.textPrimary)
+        Spacer()
         HStack(spacing: DesignTokens.Spacing.sm) {
           Button("Choose Python…", systemImage: "folder", action: onChoosePython)
             .buttonStyle(.bordered)
@@ -253,31 +242,87 @@ private struct RuntimePackagesSection: View {
               .buttonStyle(.bordered)
               .controlSize(.small)
           }
-          Spacer()
-          Text("App Sandbox: Disabled (local subprocess)")
-            .font(DesignTokens.Typography.monoLabel)
-            .foregroundStyle(DesignTokens.Colors.textTertiary)
-        }
-        .padding(.horizontal, DesignTokens.Spacing.md)
-        .padding(.vertical, DesignTokens.Spacing.sm)
-        .background(DesignTokens.Colors.panelGraphite)
-
-        HorizontalHairline()
-
-        ForEach(Array(packages.enumerated()), id: \.element.id) { index, pkg in
-          PackageStatusRow(package: pkg)
-          if index < packages.count - 1 {
-            HorizontalHairline()
-          }
         }
       }
-      .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: DesignTokens.Radii.md, style: .continuous))
-      .instrumentHairlineBorder()
+
+      VStack(alignment: .leading, spacing: 0) {
+        RuntimePathRow(
+          label: "uv",
+          value: uvPath ?? "Not found in standard paths or PATH",
+          isOK: uvPath != nil,
+          isOptional: true
+        )
+        Divider()
+          .padding(.leading, DesignTokens.Spacing.lg)
+        RuntimePathRow(
+          label: "Python",
+          value: pythonVersion.map { "v\($0) · \(pythonPath)" } ?? pythonPath,
+          isOK: pythonExists,
+          isOptional: false
+        )
+
+        Divider()
+
+        Table(packages) {
+          TableColumn("Package") { pkg in
+            HStack(spacing: 6) {
+              Text(pkg.name)
+                .font(DesignTokens.Typography.monoBody)
+                .foregroundStyle(DesignTokens.Colors.textPrimary)
+              if !pkg.isRequired {
+                Text("Optional")
+                  .font(.caption2)
+                  .foregroundStyle(DesignTokens.Colors.textTertiary)
+              }
+            }
+          }
+          .width(min: 140, ideal: 210)
+
+          TableColumn("Status") { pkg in
+            HStack(spacing: 6) {
+              Image(systemName: pkg.isSatisfied ? "checkmark.circle.fill" : (pkg.isRequired ? "xmark.circle.fill" : "minus.circle"))
+                .font(.caption)
+                .foregroundStyle(
+                  pkg.isSatisfied
+                    ? DesignTokens.Colors.verifiedTeal
+                    : (pkg.isRequired ? DesignTokens.Colors.negativeCrimson : DesignTokens.Colors.neutralSlate)
+                )
+                .accessibilityHidden(true)
+              Text(pkg.isSatisfied ? "Installed" : (pkg.isRequired ? "Missing" : "Not Installed"))
+                .font(.subheadline)
+                .foregroundStyle(
+                  pkg.isSatisfied
+                    ? DesignTokens.Colors.textSecondary
+                    : (pkg.isRequired ? DesignTokens.Colors.crimsonText : DesignTokens.Colors.slateText)
+                )
+            }
+          }
+          .width(min: 110, ideal: 130)
+
+          TableColumn("Version") { pkg in
+            Text(pkg.installedVersion ?? "—")
+              .font(DesignTokens.Typography.monoLabel)
+              .monoNumeric()
+              .foregroundStyle(DesignTokens.Colors.textSecondary)
+          }
+          .width(min: 80, ideal: 100)
+        }
+        .tableStyle(.inset(alternatesRowBackgrounds: true))
+        .scrollDisabled(true)
+        .scrollContentBackground(.hidden)
+        .frame(height: CGFloat(packages.count) * 28 + 34)
+      }
+      .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .overlay {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+          .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
+      }
     }
   }
 }
 
-private struct EnvironmentKeyValueRow: View {
+private struct RuntimePathRow: View {
   let label: String
   let value: String
   let isOK: Bool
@@ -286,7 +331,7 @@ private struct EnvironmentKeyValueRow: View {
   var body: some View {
     HStack(spacing: DesignTokens.Spacing.md) {
       Image(systemName: isOK ? "checkmark.circle" : (isOptional ? "exclamationmark.triangle" : "xmark.circle"))
-        .font(.system(size: 13))
+        .font(.subheadline)
         .foregroundStyle(
           isOK
             ? DesignTokens.Colors.verifiedTeal
@@ -296,7 +341,7 @@ private struct EnvironmentKeyValueRow: View {
         .accessibilityHidden(true)
 
       Text(label)
-        .font(DesignTokens.Typography.body)
+        .font(.subheadline.weight(.medium))
         .foregroundStyle(DesignTokens.Colors.textSecondary)
         .frame(width: 56, alignment: .leading)
 
@@ -309,49 +354,8 @@ private struct EnvironmentKeyValueRow: View {
 
       Spacer(minLength: 0)
     }
-    .padding(.horizontal, DesignTokens.Spacing.md)
+    .padding(.horizontal, DesignTokens.Spacing.lg)
     .padding(.vertical, 10)
-  }
-}
-
-private struct PackageStatusRow: View {
-  let package: PythonPackageStatus
-
-  var body: some View {
-    HStack(spacing: DesignTokens.Spacing.md) {
-      Image(systemName: package.isSatisfied ? "checkmark" : (package.isRequired ? "xmark" : "minus"))
-        .font(.system(size: 11, weight: .semibold))
-        .foregroundStyle(
-          package.isSatisfied
-            ? DesignTokens.Colors.verifiedTeal
-            : (package.isRequired ? DesignTokens.Colors.negativeCrimson : DesignTokens.Colors.neutralSlate)
-        )
-        .frame(width: 16)
-        .accessibilityHidden(true)
-
-      Text(package.name)
-        .font(DesignTokens.Typography.monoBody)
-        .foregroundStyle(DesignTokens.Colors.textPrimary)
-
-      if !package.isRequired {
-        Text("optional")
-          .font(DesignTokens.Typography.monoLabel)
-          .foregroundStyle(DesignTokens.Colors.textTertiary)
-      }
-
-      Spacer()
-
-      Text(package.installedVersion ?? "Missing")
-        .font(DesignTokens.Typography.monoLabel)
-        .monoNumeric()
-        .foregroundStyle(
-          package.isSatisfied
-            ? DesignTokens.Colors.textSecondary
-            : (package.isRequired ? DesignTokens.Colors.crimsonText : DesignTokens.Colors.slateText)
-        )
-    }
-    .padding(.horizontal, DesignTokens.Spacing.md)
-    .padding(.vertical, 8)
   }
 }
 
@@ -361,36 +365,34 @@ private struct CachedModelsSection: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
-      SectionEyebrow(title: "CACHED BASE MODELS")
+      Text("Cached Base Models")
+        .font(.headline)
+        .foregroundStyle(DesignTokens.Colors.textPrimary)
 
       VStack(alignment: .leading, spacing: 0) {
         if models.isEmpty {
-          VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
-            Image(systemName: "externaldrive.badge.xmark")
-              .font(.system(size: 18))
-              .foregroundStyle(DesignTokens.Colors.positiveAmber)
-              .accessibilityHidden(true)
-            Text("No models found in cache")
-              .font(DesignTokens.Typography.panelTitle)
-              .foregroundStyle(DesignTokens.Colors.textPrimary)
-            Text("Scanned \(hubPath). Download Qwen/Qwen2.5-1.5B-Instruct before Phase 2 smoke runs.")
-              .font(DesignTokens.Typography.caption)
-              .foregroundStyle(DesignTokens.Colors.textSecondary)
-              .textSelection(.enabled)
+          ContentUnavailableView {
+            Label("No Cached Models", systemImage: "externaldrive.badge.xmark")
+          } description: {
+            Text("Scanned \(hubPath). Download Qwen/Qwen2.5-1.5B-Instruct before running Phase 2.")
           }
-          .padding(DesignTokens.Spacing.md)
-          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.vertical, DesignTokens.Spacing.lg)
+          .frame(maxWidth: .infinity)
         } else {
           ForEach(Array(models.enumerated()), id: \.element.id) { index, model in
             CachedModelRow(model: model)
             if index < models.count - 1 {
-              HorizontalHairline()
+              Divider()
+                .padding(.leading, DesignTokens.Spacing.lg)
             }
           }
         }
       }
-      .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: DesignTokens.Radii.md, style: .continuous))
-      .instrumentHairlineBorder()
+      .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .overlay {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+          .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
+      }
     }
   }
 }
@@ -399,13 +401,14 @@ private struct CachedModelRow: View {
   let model: CachedModelInfo
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
+    VStack(alignment: .leading, spacing: 3) {
       HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Spacing.sm) {
         Text(model.modelID)
           .font(DesignTokens.Typography.monoBody)
           .foregroundStyle(model.isStarterDefault ? DesignTokens.Colors.positiveAmber : DesignTokens.Colors.textPrimary)
           .lineLimit(1)
           .truncationMode(.middle)
+          .help(model.modelID)
         Spacer(minLength: 0)
         Text(MemorySnapshot.formatGiB(model.sizeBytes, decimals: 2))
           .font(DesignTokens.Typography.monoLabel)
@@ -413,71 +416,72 @@ private struct CachedModelRow: View {
           .foregroundStyle(DesignTokens.Colors.textSecondary)
       }
 
-      HStack(spacing: DesignTokens.Spacing.sm) {
-        if model.isStarterDefault {
-          Text("STARTER DEFAULT")
-            .font(DesignTokens.Typography.monoLabel)
-            .foregroundStyle(DesignTokens.Colors.positiveAmber)
-        } else {
-          Text("CACHED")
-            .font(DesignTokens.Typography.monoLabel)
-            .foregroundStyle(DesignTokens.Colors.textTertiary)
-        }
-        Spacer()
-      }
+      Text(model.isStarterDefault ? "Starter Default" : "Cached")
+        .font(.caption)
+        .foregroundStyle(model.isStarterDefault ? DesignTokens.Colors.positiveAmber : DesignTokens.Colors.textTertiary)
     }
-    .padding(.horizontal, DesignTokens.Spacing.md)
+    .padding(.horizontal, DesignTokens.Spacing.lg)
     .padding(.vertical, 10)
     .accessibilityElement(children: .combine)
   }
 }
 
-private struct ProbeIssuesSection: View {
+private struct DiagnosticsSection: View {
   let issues: [ProbeIssue]
   let isReady: Bool
   let timestamp: Date
 
   var body: some View {
     VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
-      HStack {
-        SectionEyebrow(title: issues.isEmpty ? "DIAGNOSTIC STATUS" : "DETECTED ISSUES (\(issues.count))")
+      HStack(alignment: .firstTextBaseline) {
+        Text(issues.isEmpty ? "Diagnostics" : "Detected Issues (\(issues.count))")
+          .font(.headline)
+          .foregroundStyle(DesignTokens.Colors.textPrimary)
         Spacer()
-        Text("Last probed \(timestamp, format: .dateTime.hour().minute().second())")
-          .font(DesignTokens.Typography.monoLabel)
-          .monoNumeric()
-          .foregroundStyle(DesignTokens.Colors.textTertiary)
+        HStack(spacing: 4) {
+          Text("Checked")
+            .font(.caption)
+            .foregroundStyle(DesignTokens.Colors.textTertiary)
+          Text(timestamp, format: .dateTime.hour().minute().second())
+            .font(DesignTokens.Typography.monoLabel)
+            .monoNumeric()
+            .foregroundStyle(DesignTokens.Colors.textTertiary)
+        }
       }
 
       if issues.isEmpty {
         HStack(spacing: DesignTokens.Spacing.sm) {
-          Image(systemName: "checkmark.circle")
+          Image(systemName: "checkmark.circle.fill")
             .foregroundStyle(DesignTokens.Colors.verifiedTeal)
             .accessibilityHidden(true)
-          Text("All Phase 0 hardware, runtime, and model checks passed. Zero training metrics loaded prior to Phase 1/2 engine execution.")
-            .font(DesignTokens.Typography.body)
+          Text("Hardware, Python/MLX runtime, and cached model checks passed. No training run is loaded yet.")
+            .font(.subheadline)
             .foregroundStyle(DesignTokens.Colors.textSecondary)
           Spacer()
         }
-        .padding(DesignTokens.Spacing.md)
-        .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: DesignTokens.Radii.md, style: .continuous))
-        .instrumentHairlineBorder()
+        .padding(DesignTokens.Spacing.lg)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+          RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
+        }
       } else {
         VStack(spacing: 0) {
           ForEach(Array(issues.enumerated()), id: \.element.id) { index, issue in
             HStack(alignment: .top, spacing: DesignTokens.Spacing.sm) {
-              Image(systemName: issue.severity == .error ? "xmark.octagon" : "exclamationmark.triangle")
+              Image(systemName: issue.severity == .error ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
                 .foregroundStyle(
                   issue.severity == .error
                     ? DesignTokens.Colors.negativeCrimson
                     : DesignTokens.Colors.positiveAmber
                 )
-                .font(.system(size: 13))
+                .font(.subheadline)
                 .padding(.top, 1)
                 .accessibilityHidden(true)
 
               VStack(alignment: .leading, spacing: 2) {
                 Text(issue.title)
-                  .font(DesignTokens.Typography.panelTitle)
+                  .font(.subheadline.weight(.semibold))
                   .foregroundStyle(
                     issue.severity == .error
                       ? DesignTokens.Colors.crimsonText
@@ -490,26 +494,30 @@ private struct ProbeIssuesSection: View {
               }
               Spacer()
             }
-            .padding(DesignTokens.Spacing.md)
+            .padding(DesignTokens.Spacing.lg)
             if index < issues.count - 1 {
-              HorizontalHairline()
+              Divider()
+                .padding(.leading, DesignTokens.Spacing.lg)
             }
           }
         }
-        .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: DesignTokens.Radii.md, style: .continuous))
-        .instrumentHairlineBorder()
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+          RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
+        }
       }
 
       if !isReady {
-        Text("Resolve required errors above or select a valid Python interpreter via Settings before advancing to Phase 1/2.")
-          .font(DesignTokens.Typography.caption)
+        Text("Resolve required errors or choose a valid Python interpreter in Settings before starting training.")
+          .font(.caption)
           .foregroundStyle(DesignTokens.Colors.textTertiary)
       }
     }
   }
 }
 
-private struct ProbeLoadingPanel: View {
+private struct ProbeLoadingCard: View {
   let isProbing: Bool
   let onRunProbe: () -> Void
 
@@ -518,51 +526,26 @@ private struct ProbeLoadingPanel: View {
       if isProbing {
         ProgressView()
           .controlSize(.regular)
-        Text("Inspecting Apple Silicon, Metal working set, Python/MLX stack, and Hugging Face cache…")
-          .font(DesignTokens.Typography.body)
+        Text("Inspecting Apple Silicon, Metal working set, Python/MLX runtime, and cached models…")
+          .font(.subheadline)
           .foregroundStyle(DesignTokens.Colors.textSecondary)
       } else {
-        Image(systemName: "waveform.path.ecg")
-          .font(.system(size: 28))
-          .foregroundStyle(DesignTokens.Colors.slateText)
-          .accessibilityHidden(true)
-        Text("No probe recorded yet")
-          .font(DesignTokens.Typography.panelTitle)
-          .foregroundStyle(DesignTokens.Colors.textPrimary)
-        Button("Run Environment Probe", systemImage: "play.fill", action: onRunProbe)
-          .buttonStyle(.borderedProminent)
+        ContentUnavailableView {
+          Label("No Probe Recorded", systemImage: "waveform.path.ecg")
+        } description: {
+          Text("Run the environment probe to verify local hardware and MLX dependencies.")
+        } actions: {
+          Button("Run Probe", action: onRunProbe)
+            .buttonStyle(.borderedProminent)
+        }
       }
     }
     .frame(maxWidth: .infinity)
-    .padding(.vertical, 64)
-    .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: DesignTokens.Radii.md, style: .continuous))
-    .instrumentHairlineBorder()
-  }
-}
-
-struct SectionEyebrow: View {
-  let title: String
-
-  var body: some View {
-    Text(title)
-      .font(DesignTokens.Typography.monoLabel)
-      .tracking(0.8)
-      .foregroundStyle(DesignTokens.Colors.textTertiary)
-  }
-}
-
-struct HorizontalHairline: View {
-  var body: some View {
-    Rectangle()
-      .fill(DesignTokens.Colors.hairline)
-      .frame(height: 1)
-  }
-}
-
-struct VerticalHairline: View {
-  var body: some View {
-    Rectangle()
-      .fill(DesignTokens.Colors.hairline)
-      .frame(width: 1)
+    .padding(.vertical, 56)
+    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .overlay {
+      RoundedRectangle(cornerRadius: 12, style: .continuous)
+        .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
+    }
   }
 }
