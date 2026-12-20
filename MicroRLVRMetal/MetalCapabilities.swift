@@ -24,8 +24,16 @@ public struct MetalDeviceSummary: Equatable, Sendable {
 }
 
 public enum MetalCapabilities {
+  private final class DeviceBox: @unchecked Sendable {
+    static let device: (any MTLDevice)? = MTLCreateSystemDefaultDevice()
+  }
+
+  public static var sharedDevice: (any MTLDevice)? {
+    DeviceBox.device
+  }
+
   public static func probe() -> MetalDeviceSummary {
-    guard let device = MTLCreateSystemDefaultDevice() else {
+    guard let device = sharedDevice else {
       return MetalDeviceSummary(
         isAvailable: false,
         deviceName: "Unavailable",

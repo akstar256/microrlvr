@@ -1,6 +1,7 @@
 import Foundation
 
 public enum TelemetryEvent: Equatable, Sendable {
+  case status(phase: String, message: String)
   case started(runID: String, modelID: String, algorithm: String, domain: String, totalSteps: Int)
   case step(telemetry: StepTelemetry, rollouts: [RolloutSnapshot])
   case checkpointSaved(step: Int, path: String, adapterFile: String)
@@ -61,6 +62,7 @@ public enum TelemetryNDJSONParser {
     let checkpoint_path: String?
     let reason: String?
     let message: String?
+    let phase: String?
     let fatal: Bool?
     let rollout_group: WireRolloutGroup?
   }
@@ -72,6 +74,12 @@ public enum TelemetryNDJSONParser {
     }
 
     switch env.event {
+    case "status":
+      return .status(
+        phase: env.phase ?? "working",
+        message: env.message ?? "Working…"
+      )
+
     case "started":
       return .started(
         runID: env.run_id ?? "unknown",

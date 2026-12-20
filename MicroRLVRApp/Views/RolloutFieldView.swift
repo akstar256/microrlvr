@@ -1,6 +1,13 @@
 import MicroRLVRCore
 import MicroRLVRMetal
+import Observation
 import SwiftUI
+
+@MainActor
+@Observable
+final class RolloutHoverState {
+  var hoveredRowIndex: Int?
+}
 
 struct RolloutFieldView: View {
   let store: RLVRSessionStore
@@ -9,7 +16,7 @@ struct RolloutFieldView: View {
   let onInspectRollout: (RolloutSnapshot) -> Void
   let onStartTraining: () -> Void
 
-  @State private var hoveredRowIndex: Int?
+  @State private var hoverState = RolloutHoverState()
 
   private var displayedStepTelemetry: StepTelemetry? {
     guard let targetStep = store.displayedStep else { return nil }
@@ -39,13 +46,10 @@ struct RolloutFieldView: View {
                 .font(.headline)
                 .foregroundStyle(DesignTokens.Colors.textPrimary)
 
-              if let hovered = hoveredRowIndex, hovered < displayedRollouts.count {
-                let sample = displayedRollouts[hovered]
-                Text("Row \(hovered + 1) · A=\(String(format: "%+.3f", sample.advantage)) · \(sample.tokenCount) tok")
-                  .font(DesignTokens.Typography.monoLabel)
-                  .monoNumeric()
-                  .foregroundStyle(DesignTokens.Colors.positiveAmber)
-              }
+              RolloutHoverReadoutText(
+                hoverState: hoverState,
+                rollouts: displayedRollouts
+              )
 
               Spacer()
 
@@ -56,7 +60,11 @@ struct RolloutFieldView: View {
               rollouts: displayedRollouts,
               maxTokens: maxCompletionTokens,
               selectedRolloutID: store.selectedRolloutID,
-              onHoverIndex: { idx in hoveredRowIndex = idx },
+              onHoverIndex: { idx in
+                if hoverState.hoveredRowIndex != idx {
+                  hoverState.hoveredRowIndex = idx
+                }
+              },
               onSelectRollout: onInspectRollout
             )
             .frame(minHeight: 340, maxHeight: 440)
@@ -88,7 +96,7 @@ struct RolloutFieldView: View {
             title: "No Rollouts Recorded",
             symbol: "waveform.path.ecg",
             description: store.runState.isActive
-              ? (store.stderrTail.last ?? "Training active — loading model weights into Unified Memory and sampling Step 0 rollouts on Apple Silicon…")
+              ? (store.statusMessage ?? "Loading model weights into Unified Memory and generating the first rollout group…")
               : "Start a training run to visualize per-step group advantages and token entropy at 120fps.",
             isLoading: store.runState.isActive,
             onStartTraining: onStartTraining
@@ -98,15 +106,29 @@ struct RolloutFieldView: View {
       .padding(DesignTokens.Spacing.xl)
       .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .background(DesignTokens.Colors.canvasVoid.opacity(0.45))
+    .background(DesignTokens.Colors.canvasVoid)
     .focusable()
-    .focusEffectDisabled()
     .onKeyPress(.space) {
       if let selected = store.selectedRollout() {
         onInspectRollout(selected)
         return .handled
       }
       return .ignored
+    }
+  }
+}
+
+private struct RolloutHoverReadoutText: View {
+  let hoverState: RolloutHoverState
+  let rollouts: [RolloutSnapshot]
+
+  var body: some View {
+    if let hovered = hoverState.hoveredRowIndex, hovered >= 0, hovered < rollouts.count {
+      let sample = rollouts[hovered]
+      Text("Row \(hovered + 1) · A=\(String(format: "%+.3f", sample.advantage)) · \(sample.tokenCount) tok")
+        .font(DesignTokens.Typography.monoLabel)
+        .monoNumeric()
+        .foregroundStyle(DesignTokens.Colors.positiveAmber)
     }
   }
 }
@@ -135,7 +157,7 @@ private struct RolloutKPIStrip: View {
         accent: stepData.zeroAdvantageSkipped > 0 ? DesignTokens.Colors.slateText : DesignTokens.Colors.textPrimary
       )
     }
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     .overlay {
       RoundedRectangle(cornerRadius: 12, style: .continuous)
         .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -196,7 +218,7 @@ struct FailureAlertsStrip: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay {
           RoundedRectangle(cornerRadius: 10, style: .continuous)
             .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -277,7 +299,7 @@ private struct StepScrubberBar: View {
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 8)
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     .overlay {
       RoundedRectangle(cornerRadius: 10, style: .continuous)
         .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -367,7 +389,7 @@ private struct RolloutCardItem: View {
       }
       .padding(10)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+      .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
       .overlay {
         RoundedRectangle(cornerRadius: 10, style: .continuous)
           .strokeBorder(
@@ -395,6 +417,8 @@ struct EmptyMicroscopeState: View {
         Text(description)
           .font(.subheadline)
           .foregroundStyle(DesignTokens.Colors.textSecondary)
+          .multilineTextAlignment(.center)
+          .padding(.horizontal, DesignTokens.Spacing.xl)
       } else {
         ContentUnavailableView {
           Label(title, systemImage: symbol)
@@ -407,7 +431,7 @@ struct EmptyMicroscopeState: View {
       }
     }
     .frame(maxWidth: .infinity, minHeight: 380)
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     .overlay {
       RoundedRectangle(cornerRadius: 12, style: .continuous)
         .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)

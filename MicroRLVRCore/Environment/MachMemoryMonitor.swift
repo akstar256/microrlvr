@@ -119,7 +119,15 @@ public struct MemorySnapshot: Equatable, Sendable {
 }
 
 public enum MachMemoryReader {
-  public static func capture(using device: (any MTLDevice)? = MTLCreateSystemDefaultDevice()) -> MemorySnapshot {
+  private final class SharedDeviceBox: @unchecked Sendable {
+    static let device: (any MTLDevice)? = MTLCreateSystemDefaultDevice()
+  }
+
+  public static var sharedMetalDevice: (any MTLDevice)? {
+    SharedDeviceBox.device
+  }
+
+  public static func capture(using device: (any MTLDevice)? = MachMemoryReader.sharedMetalDevice) -> MemorySnapshot {
     let (footprint, resident) = readTaskVMInfo()
     let (wired, active, compressed) = readHostVMStats()
     let physical = ProcessInfo.processInfo.physicalMemory
@@ -190,24 +198,36 @@ public enum MachMemoryReader {
 @Observable
 public final class MachMemoryMonitor {
   public private(set) var latest: MemorySnapshot
-  private let device: (any MTLDevice)?
+  public private(set) var pressureLevel: MemorySnapshot.PressureLevel = .nominal
   private var pollingTask: Task<Void, Never>?
 
   public init() {
-    let defaultDevice = MTLCreateSystemDefaultDevice()
-    self.device = defaultDevice
-    self.latest = MachMemoryReader.capture(using: defaultDevice)
+    let initial = MachMemoryReader.capture()
+    self.latest = initial
+    self.pressureLevel = initial.pressureLevel
+  }
+
+  public func apply(snapshot: MemorySnapshot) {
+    latest = snapshot
+    if snapshot.pressureLevel != pressureLevel {
+      pressureLevel = snapshot.pressureLevel
+    }
   }
 
   public func refresh() {
-    latest = MachMemoryReader.capture(using: device)
+    apply(snapshot: MachMemoryReader.capture())
   }
 
-  public func startPolling(interval: Duration = .seconds(1.5)) {
+  public func startPolling(interval: Duration = .milliseconds(2500)) {
     guard pollingTask == nil else { return }
     pollingTask = Task { [weak self] in
       while !Task.isCancelled {
-        self?.refresh()
+        let captureTask = Task.detached(priority: .utility) {
+          MachMemoryReader.capture()
+        }
+        let snapshot = await captureTask.value
+        if Task.isCancelled { break }
+        self?.apply(snapshot: snapshot)
         try? await Task.sleep(for: interval)
       }
     }

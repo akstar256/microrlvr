@@ -143,24 +143,19 @@ public enum EngineRunner {
       }
       proc.environment = env
 
-      let stdoutPipe = Pipe()
-      let stderrPipe = Pipe()
-      proc.standardOutput = stdoutPipe
-      proc.standardError = stderrPipe
-
+      let drained: DrainedProcessResult
       do {
-        try proc.run()
+        drained = try ProcessPipeDrainer.runAndDrain(proc)
       } catch {
         return .failure(.missingEnvironment(error.localizedDescription))
       }
 
-      let outData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-      let errData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
-      proc.waitUntilExit()
+      let outData = drained.stdout
+      let errData = drained.stderr
 
-      guard proc.terminationStatus == 0 else {
+      guard drained.terminationStatus == 0 else {
         let errText = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return .failure(.commandFailed(proc.terminationStatus, errText))
+        return .failure(.commandFailed(drained.terminationStatus, errText))
       }
 
       // Trim any leading progress lines printed by huggingface_hub/mlx before the JSON object.

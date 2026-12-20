@@ -132,6 +132,16 @@ struct RecipeInspectorView: View {
             .monoNumeric()
             .frame(width: 72)
             .multilineTextAlignment(.trailing)
+            .onChange(of: document.recipe.klCoefficient) { _, newValue in
+              if !newValue.isFinite {
+                document.recipe.klCoefficient = 0.04
+              } else {
+                let clamped = min(1.0, max(0.0, newValue))
+                if clamped != newValue {
+                  document.recipe.klCoefficient = clamped
+                }
+              }
+            }
         }
 
         LabeledContent("LoRA Rank") {

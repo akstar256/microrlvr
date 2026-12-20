@@ -21,9 +21,10 @@ public struct KLDriftRibbonCanvas: View {
   }
 
   public var body: some View {
-    if MTLCreateSystemDefaultDevice() != nil {
+    if MetalCapabilities.sharedDevice != nil {
       MetalSurfaceView<KLDriftRibbonRenderer>(
         preferredFPS: 120,
+        isOnDemand: true,
         makeCoordinator: { device in
           KLDriftRibbonRenderer(device: device)
         },
@@ -42,10 +43,12 @@ public struct KLDriftRibbonCanvas: View {
   }
 }
 
+@MainActor
 final class KLDriftRibbonRenderer: NSObject, MetalRingRenderer {
   private static let ringCount = 3
   private static let maxPoints = 2048
 
+  private weak var targetView: MTKView?
   private let queue: (any MTLCommandQueue)?
   private let pipeline: (any MTLRenderPipelineState)?
   private let uniformBuffers: [any MTLBuffer]
@@ -62,6 +65,7 @@ final class KLDriftRibbonRenderer: NSObject, MetalRingRenderer {
   private var entropyFloor: Float = 0.25
   private var hoverX: Float = -1.0
   private var lastHoveredIdx: Int = -1
+  private var lastSignature: Int = 0
   private var onHoverStep: ((StepTelemetry?) -> Void)?
 
   init(device: any MTLDevice) {
@@ -83,6 +87,10 @@ final class KLDriftRibbonRenderer: NSObject, MetalRingRenderer {
     super.init()
   }
 
+  func attach(view: MTKView) {
+    self.targetView = view
+  }
+
   func configure(
     telemetry: [StepTelemetry],
     alerts: [DiagnosticAlert],
@@ -92,6 +100,19 @@ final class KLDriftRibbonRenderer: NSObject, MetalRingRenderer {
     self.onHoverStep = onHoverStep
     self.klCeiling = Float(max(0.02, klCeiling))
     let window = telemetry.count > Self.maxPoints ? Array(telemetry.suffix(Self.maxPoints)) : telemetry
+
+    var hasher = Hasher()
+    hasher.combine(window.count)
+    hasher.combine(window.last?.step)
+    hasher.combine(window.last?.klDivergence)
+    hasher.combine(alerts.count)
+    hasher.combine(klCeiling)
+    let sig = hasher.finalize()
+    if sig == lastSignature && !window.isEmpty {
+      return
+    }
+    lastSignature = sig
+
     self.telemetry = window
     self.pointCount = window.count
 
@@ -104,7 +125,7 @@ final class KLDriftRibbonRenderer: NSObject, MetalRingRenderer {
     for i in 0..<window.count {
       let item = window[i]
       var flags: Float = 0
-      if (hasGlobalCollapse && step0Ent > 0.05 && item.meanEntropy < step0Ent * 0.45) {
+      if hasGlobalCollapse && step0Ent > 0.05 && item.meanEntropy < step0Ent * 0.45 {
         flags += 1.0
       }
       if item.klDivergence > klCeiling {
@@ -117,14 +138,21 @@ final class KLDriftRibbonRenderer: NSObject, MetalRingRenderer {
         alertFlags: flags
       )
     }
+
+    if let view = targetView {
+      view.setNeedsDisplay(view.bounds)
+    }
   }
 
   func handlePointerMove(_ normalizedUV: CGPoint?) {
     guard let uv = normalizedUV, pointCount >= 1 else {
-      hoverX = -1.0
-      if lastHoveredIdx != -1 {
+      if hoverX >= 0 || lastHoveredIdx != -1 {
+        hoverX = -1.0
         lastHoveredIdx = -1
         onHoverStep?(nil)
+        if let view = targetView {
+          view.setNeedsDisplay(view.bounds)
+        }
       }
       return
     }
@@ -137,6 +165,9 @@ final class KLDriftRibbonRenderer: NSObject, MetalRingRenderer {
       lastHoveredIdx = idx
       onHoverStep?(telemetry[idx])
     }
+    if let view = targetView {
+      view.setNeedsDisplay(view.bounds)
+    }
   }
 
   func handlePointerClick(_ normalizedUV: CGPoint) {
@@ -145,6 +176,7 @@ final class KLDriftRibbonRenderer: NSObject, MetalRingRenderer {
 
   func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
     viewportSize = view.bounds.size
+    view.setNeedsDisplay(view.bounds)
   }
 
   func draw(in view: MTKView) {

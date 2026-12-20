@@ -60,7 +60,7 @@ struct DesignSystemAuditView: View {
               }
             }
           }
-          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+          .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
           .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
               .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -102,7 +102,7 @@ struct DesignSystemAuditView: View {
               }
             }
           }
-          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+          .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
           .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
               .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -158,7 +158,7 @@ struct DesignSystemAuditView: View {
               }
             }
           }
-          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+          .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
           .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
               .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -168,7 +168,7 @@ struct DesignSystemAuditView: View {
       .padding(DesignTokens.Spacing.xl)
       .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .background(DesignTokens.Colors.canvasVoid.opacity(0.45))
+    .background(DesignTokens.Colors.canvasVoid)
   }
 }
 #endif

@@ -107,39 +107,40 @@ class TrainerConfig:
     default_domain = verifier_order[0] if isinstance(verifier_order, list) and verifier_order else "math"
     domain = VerifierRegistry.normalize_domain(str(pick("domain", default=default_domain)))
 
+    defaults = cls()
     clip_high_default = 0.28 if algo == "dapo" else 0.20
     dyn_default = algo == "dapo"
     tok_loss_default = algo == "dapo"
 
     return cls(
-      model_id=str(pick("modelID", "model_id", default=cls.model_id)),
+      model_id=str(pick("modelID", "model_id", default=defaults.model_id)),
       algorithm=algo,
       domain=domain,
       dataset_path=pick("datasetPath", "dataset_path"),
-      output_dir=str(pick("outputDir", "output_dir", default=cls.output_dir)),
-      group_size=int(pick("groupSize", "group_size", default=cls.group_size)),
-      max_completion_tokens=int(pick("maxCompletionTokens", "max_completion_tokens", default=cls.max_completion_tokens)),
-      learning_rate=float(pick("learningRate", "learning_rate", default=cls.learning_rate)),
-      kl_coefficient=float(pick("klCoefficient", "kl_coefficient", default=cls.kl_coefficient)),
-      clip_low=float(pick("clipLow", "clip_low", default=cls.clip_low)),
+      output_dir=str(pick("outputDir", "output_dir", default=defaults.output_dir)),
+      group_size=int(pick("groupSize", "group_size", default=defaults.group_size)),
+      max_completion_tokens=int(pick("maxCompletionTokens", "max_completion_tokens", default=defaults.max_completion_tokens)),
+      learning_rate=float(pick("learningRate", "learning_rate", default=defaults.learning_rate)),
+      kl_coefficient=float(pick("klCoefficient", "kl_coefficient", default=defaults.kl_coefficient)),
+      clip_low=float(pick("clipLow", "clip_low", default=defaults.clip_low)),
       clip_high=float(pick("clipHigh", "clip_high", default=clip_high_default)),
       dynamic_sampling=bool(pick("dynamicSampling", "dynamic_sampling", default=dyn_default)),
       token_level_loss=bool(pick("tokenLevelLoss", "token_level_loss", default=tok_loss_default)),
-      format_reward_weight=float(pick("formatRewardWeight", "format_reward_weight", default=cls.format_reward_weight)),
-      verifier_timeout_s=float(pick("verifierTimeoutSeconds", "verifier_timeout_s", default=cls.verifier_timeout_s)),
-      lora_rank=int(pick("loraRank", "lora_rank", default=cls.lora_rank)),
-      lora_alpha=float(pick("loraAlpha", "lora_alpha", default=cls.lora_alpha)),
-      lora_num_layers=int(pick("loraNumLayers", "lora_num_layers", default=cls.lora_num_layers)),
-      lora_dropout=float(pick("loraDropout", "lora_dropout", default=cls.lora_dropout)),
-      temperature=float(pick("temperature", default=cls.temperature)),
-      top_p=float(pick("topP", "top_p", default=cls.top_p)),
-      max_grad_norm=float(pick("maxGradNorm", "max_grad_norm", default=cls.max_grad_norm)),
-      gradient_checkpointing=bool(pick("gradientCheckpointing", "gradient_checkpointing", default=cls.gradient_checkpointing)),
-      max_resample_attempts=int(pick("maxResampleAttempts", "max_resample_attempts", default=cls.max_resample_attempts)),
-      seed=int(pick("seed", default=cls.seed)),
-      total_steps=int(pick("totalSteps", "total_steps", default=cls.total_steps)),
-      save_every_steps=int(pick("saveEverySteps", "save_every_steps", default=cls.save_every_steps)),
-      partial_reward=bool(pick("partialReward", "partial_reward", default=cls.partial_reward)),
+      format_reward_weight=float(pick("formatRewardWeight", "format_reward_weight", default=defaults.format_reward_weight)),
+      verifier_timeout_s=float(pick("verifierTimeoutSeconds", "verifier_timeout_s", default=defaults.verifier_timeout_s)),
+      lora_rank=int(pick("loraRank", "lora_rank", default=defaults.lora_rank)),
+      lora_alpha=float(pick("loraAlpha", "lora_alpha", default=defaults.lora_alpha)),
+      lora_num_layers=int(pick("loraNumLayers", "lora_num_layers", default=defaults.lora_num_layers)),
+      lora_dropout=float(pick("loraDropout", "lora_dropout", default=defaults.lora_dropout)),
+      temperature=float(pick("temperature", default=defaults.temperature)),
+      top_p=float(pick("topP", "top_p", default=defaults.top_p)),
+      max_grad_norm=float(pick("maxGradNorm", "max_grad_norm", default=defaults.max_grad_norm)),
+      gradient_checkpointing=bool(pick("gradientCheckpointing", "gradient_checkpointing", default=defaults.gradient_checkpointing)),
+      max_resample_attempts=int(pick("maxResampleAttempts", "max_resample_attempts", default=defaults.max_resample_attempts)),
+      seed=int(pick("seed", default=defaults.seed)),
+      total_steps=int(pick("totalSteps", "total_steps", default=defaults.total_steps)),
+      save_every_steps=int(pick("saveEverySteps", "save_every_steps", default=defaults.save_every_steps)),
+      partial_reward=bool(pick("partialReward", "partial_reward", default=defaults.partial_reward)),
       include_tokens_in_telemetry=bool(pick("includeTokensInTelemetry", "include_tokens_in_telemetry", default=True)),
     )
 
@@ -318,6 +319,9 @@ def _sample_rollouts(
   max_tokens: int,
   temperature: float,
   top_p: float,
+  *,
+  should_stop: Callable[[], bool] | None = None,
+  on_rollout_start: Callable[[int], None] | None = None,
 ) -> tuple[list[list[int]], list[str], int]:
   prompt_arr = mx.array(prompt_ids, dtype=mx.int32)
   sampler = make_sampler(temp=temperature, top_p=top_p)
@@ -330,15 +334,23 @@ def _sample_rollouts(
   comp_texts: list[str] = []
   total_generated = 0
 
-  for _ in range(group_size):
+  for i in range(group_size):
+    if should_stop is not None and should_stop():
+      break
+    if on_rollout_start is not None:
+      on_rollout_start(i + 1)
     tokens: list[int] = []
     for tok, _logprobs in generate_step(prompt_arr, model, max_tokens=max_tokens, sampler=sampler):
+      if should_stop is not None and should_stop():
+        break
       tok_id = int(tok.item()) if hasattr(tok, "item") else int(tok)
       if tok_id in eos_ids:
         if not tokens:
           tokens.append(tok_id)
         break
       tokens.append(tok_id)
+    if should_stop is not None and should_stop():
+      break
     if not tokens:
       fallback = int(eos_single) if eos_single is not None else 0
       tokens = [fallback]
@@ -458,10 +470,21 @@ class RLVRTrainer:
     steps_summary: list[dict[str, Any]] = []
 
     try:
+      self._emit({
+        "event": "status",
+        "phase": "loading_model",
+        "message": f"Loading {cfg.model_id} into Unified Memory…",
+      })
       model, tokenizer = mlx_load(cfg.model_id)
       lora_cfg = apply_lora_adapters(model, cfg)
       if cfg.gradient_checkpointing:
         enable_gradient_checkpointing(model)
+
+      self._emit({
+        "event": "status",
+        "phase": "preparing",
+        "message": "Model loaded · Preparing Step 0…",
+      })
 
       optimizer = opt.AdamW(learning_rate=cfg.learning_rate)
       registry = VerifierRegistry()
@@ -515,9 +538,26 @@ class RLVRTrainer:
             cfg.max_completion_tokens,
             cfg.temperature,
             cfg.top_p,
+            should_stop=lambda: self._stop_requested,
+            on_rollout_start=lambda idx, _step=step: self._emit({
+              "event": "status",
+              "phase": "sampling",
+              "step": _step,
+              "rollout": idx,
+              "group_size": cfg.group_size,
+              "message": f"Step {_step} · Sampling rollout {idx}/{cfg.group_size}…",
+            }),
           )
           tokens_generated_total += gen_toks
+          if self._stop_requested or len(comp_ids_list) < cfg.group_size:
+            break
 
+          self._emit({
+            "event": "status",
+            "phase": "verifying",
+            "step": step,
+            "message": f"Step {step} · Verifying {cfg.group_size} rollouts…",
+          })
           results = registry.verify_batch(
             cfg.domain,
             comp_texts,
@@ -541,8 +581,15 @@ class RLVRTrainer:
               continue
           break
 
-        if self._stop_requested:
+        if self._stop_requested or len(chosen_comp_ids) < cfg.group_size:
           break
+
+        self._emit({
+          "event": "status",
+          "phase": "updating",
+          "step": step,
+          "message": f"Step {step} · Updating LoRA weights…",
+        })
 
         input_ids, target_ids, mask = build_padded_batch(chosen_prompt_ids, chosen_comp_ids, pad_token_id)
         prompt_len = len(chosen_prompt_ids)

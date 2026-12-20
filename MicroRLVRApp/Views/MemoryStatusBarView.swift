@@ -2,10 +2,12 @@ import MicroRLVRCore
 import SwiftUI
 
 struct MemoryStatusBarView: View {
-  let snapshot: MemorySnapshot
+  let monitor: MachMemoryMonitor
   let chipName: String?
 
   var body: some View {
+    let snapshot = monitor.latest
+
     HStack(spacing: DesignTokens.Spacing.lg) {
       StatusPressureIndicator(level: snapshot.pressureLevel)
 

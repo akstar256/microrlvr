@@ -35,7 +35,9 @@ def test_five_step_mlx_smoke_run_on_qwen_1_5b(tmp_path: Path) -> None:
   summary = trainer.run()
 
   event_types = [e["event"] for e in events]
-  assert event_types[0] == "started"
+  assert event_types[0] == "status"
+  assert "started" in event_types
+  assert event_types.index("started") < event_types.index("step")
   step_events = [e for e in events if e["event"] == "step"]
   assert len(step_events) == 5
   assert "checkpoint_saved" in event_types

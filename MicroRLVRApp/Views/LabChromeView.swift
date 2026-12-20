@@ -3,7 +3,7 @@ import MicroRLVRCore
 import MicroRLVRMetal
 import SwiftUI
 
-public enum WorkspaceSection: String, CaseIterable, Identifiable, Sendable {
+public enum WorkspaceSection: String, CaseIterable, Identifiable, Hashable, Sendable {
   case environment
   case rolloutField
   case trainingDynamics
@@ -22,6 +22,16 @@ public enum WorkspaceSection: String, CaseIterable, Identifiable, Sendable {
     }
   }
 
+  public var sidebarTitle: String {
+    switch self {
+    case .environment: "Environment"
+    case .rolloutField: "Rollout Field"
+    case .trainingDynamics: "Training Dynamics"
+    case .tokenMicroscope: "Token Microscope"
+    case .ablationArena: "Ablation Arena"
+    }
+  }
+
   public var systemImage: String {
     switch self {
     case .environment: "cpu"
@@ -31,6 +41,19 @@ public enum WorkspaceSection: String, CaseIterable, Identifiable, Sendable {
     case .ablationArena: "square.split.2x1"
     }
   }
+}
+
+@MainActor
+final class WindowCommandHandler {
+  var toggleTraining: () -> Void = {}
+  var togglePause: () -> Void = {}
+  var selectMode: (WorkspaceSection) -> Void = { _ in }
+  var runProbe: () -> Void = {}
+  var exportReport: () -> Void = {}
+}
+
+extension FocusedValues {
+  @Entry var microRLVRCommands: WindowCommandHandler?
 }
 
 struct LabChromeView: View {
@@ -51,12 +74,20 @@ struct LabChromeView: View {
   @State private var metalSummary = MetalCapabilities.probe()
   @State private var recoverySheetContext: RecoverySheetContext?
   @State private var lastDismissedPressureLevel: MemorySnapshot.PressureLevel = .nominal
+  @State private var commandHandler = WindowCommandHandler()
+
+  private var subtitleText: String {
+    if sessionStore.runState.isActive, let status = sessionStore.statusMessage, !status.isEmpty {
+      return "\(document.recipe.modelID) · \(status)"
+    }
+    return "\(document.recipe.modelID) · \(sessionStore.runState.label)"
+  }
 
   var body: some View {
     NavigationSplitView(columnVisibility: $columnVisibility) {
       LabSidebarView(
         selectedSection: $selectedSection,
-        report: probeReport,
+        issueCount: probeReport?.issues.count ?? 0,
         alertCount: sessionStore.alerts.count,
         savedRunsCount: document.savedRuns.count
       )
@@ -118,7 +149,7 @@ struct LabChromeView: View {
       }
       .safeAreaInset(edge: .bottom, spacing: 0) {
         MemoryStatusBarView(
-          snapshot: memoryMonitor.latest,
+          monitor: memoryMonitor,
           chipName: probeReport?.hardware.chipName
         )
       }
@@ -133,7 +164,8 @@ struct LabChromeView: View {
     }
     .navigationSplitViewStyle(.balanced)
     .navigationTitle(document.manifest.name)
-    .navigationSubtitle("\(document.recipe.modelID) · \(sessionStore.runState.label)")
+    .navigationSubtitle(subtitleText)
+    .focusedSceneValue(\.microRLVRCommands, commandHandler)
     .toolbar {
       ToolbarItem(placement: .principal) {
         Picker("Workspace Mode", selection: $selectedSection) {
@@ -200,7 +232,7 @@ struct LabChromeView: View {
           recoverySheetContext = nil
         },
         onDismiss: {
-          lastDismissedPressureLevel = memoryMonitor.latest.pressureLevel
+          lastDismissedPressureLevel = memoryMonitor.pressureLevel
           recoverySheetContext = nil
         }
       )
@@ -212,11 +244,17 @@ struct LabChromeView: View {
       if orchestrator == nil {
         orchestrator = RLVRProcessOrchestrator(sessionStore: sessionStore)
       }
+      wireCommandHandler()
       memoryMonitor.startPolling()
       await runProbe()
     }
     .onDisappear {
       memoryMonitor.stopPolling()
+      if sessionStore.runState.isActive, let activeOrchestrator = orchestrator {
+        Task {
+          await activeOrchestrator.stop(gracePeriod: .seconds(2))
+        }
+      }
     }
     .onChange(of: sessionStore.runState) { _, newState in
       if case .failed(let message) = newState {
@@ -227,7 +265,7 @@ struct LabChromeView: View {
         )
       }
     }
-    .onChange(of: memoryMonitor.latest.pressureLevel) { _, newLevel in
+    .onChange(of: memoryMonitor.pressureLevel) { _, newLevel in
       if newLevel == .critical && lastDismissedPressureLevel != .critical && recoverySheetContext == nil {
         recoverySheetContext = RecoverySheetContext(
           isOOM: true,
@@ -266,10 +304,10 @@ struct LabChromeView: View {
         target.savedRuns = oldValue
       }
     }
-    .onReceive(NotificationCenter.default.publisher(for: .microRLVRRunProbe)) { _ in
-      Task { await runProbe() }
-    }
-    .onReceive(NotificationCenter.default.publisher(for: .microRLVRToggleTraining)) { _ in
+  }
+
+  private func wireCommandHandler() {
+    commandHandler.toggleTraining = {
       Task {
         if sessionStore.runState.isActive {
           await stopTraining()
@@ -278,15 +316,16 @@ struct LabChromeView: View {
         }
       }
     }
-    .onReceive(NotificationCenter.default.publisher(for: .microRLVRTogglePause)) { _ in
+    commandHandler.togglePause = {
       Task { await togglePause() }
     }
-    .onReceive(NotificationCenter.default.publisher(for: .microRLVRSelectMode)) { note in
-      if let mode = note.object as? WorkspaceSection {
-        selectedSection = mode
-      }
+    commandHandler.selectMode = { mode in
+      selectedSection = mode
     }
-    .onReceive(NotificationCenter.default.publisher(for: .microRLVRExportReport)) { _ in
+    commandHandler.runProbe = {
+      Task { await runProbe() }
+    }
+    commandHandler.exportReport = {
       exportBenchmarkReport()
     }
   }
@@ -305,6 +344,20 @@ struct LabChromeView: View {
       isProbing = false
     }
     memoryMonitor.refresh()
+  }
+
+  private func checkpointDirectory() throws -> URL {
+    let fm = FileManager.default
+    let appSupport = try fm.url(
+      for: .applicationSupportDirectory,
+      in: .userDomainMask,
+      appropriateFor: nil,
+      create: true
+    )
+    let dir = appSupport
+      .appending(path: "MicroRLVR/Checkpoints/\(document.manifest.experimentID.uuidString)", directoryHint: .isDirectory)
+    try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+    return dir
   }
 
   private func startTraining() async {
@@ -329,9 +382,8 @@ struct LabChromeView: View {
       return
     }
 
-    let outputDir = FileManager.default.temporaryDirectory
-      .appending(path: "microrlvr-runs/\(document.manifest.experimentID.uuidString)")
     do {
+      let outputDir = try checkpointDirectory()
       try await orchestrator.start(
         recipe: document.recipe,
         documentURL: nil,
@@ -365,7 +417,7 @@ struct LabChromeView: View {
   }
 
   private func pinCurrentRun() {
-    guard !storeTelemetryEmpty else { return }
+    guard !sessionStore.telemetry.isEmpty else { return }
     let index = document.savedRuns.count + 1
     let run = AblationRun(
       name: "\(document.recipe.algorithm.shortLabel) #\(index)",
@@ -378,10 +430,6 @@ struct LabChromeView: View {
       checkpointPath: sessionStore.lastCheckpointPath
     )
     document.savedRuns.append(run)
-  }
-
-  private var storeTelemetryEmpty: Bool {
-    sessionStore.telemetry.isEmpty
   }
 
   private func exportBenchmarkReport() {
@@ -493,43 +541,52 @@ private struct RecoverySheetView: View {
 
 private struct LabSidebarView: View {
   @Binding var selectedSection: WorkspaceSection
-  let report: PythonEnvironmentReport?
+  let issueCount: Int
   let alertCount: Int
   let savedRunsCount: Int
 
-  private var issueCount: Int {
-    report?.issues.count ?? 0
+  private let workspaceSections: [WorkspaceSection] = [.environment]
+  private let microscopeSections: [WorkspaceSection] = [
+    .rolloutField,
+    .trainingDynamics,
+    .tokenMicroscope,
+    .ablationArena,
+  ]
+
+  private var selectionAdapter: Binding<WorkspaceSection?> {
+    Binding<WorkspaceSection?>(
+      get: { selectedSection },
+      set: { if let value = $0 { selectedSection = value } }
+    )
+  }
+
+  private func badgeCount(for section: WorkspaceSection) -> Int {
+    switch section {
+    case .environment: issueCount
+    case .rolloutField: alertCount
+    case .trainingDynamics, .tokenMicroscope: 0
+    case .ablationArena: savedRunsCount
+    }
   }
 
   var body: some View {
-    List(selection: $selectedSection) {
+    List(selection: selectionAdapter) {
       Section("Workspace") {
-        Label("Environment", systemImage: WorkspaceSection.environment.systemImage)
-          .tag(WorkspaceSection.environment)
-          .badge(issueCount)
+        ForEach(workspaceSections, id: \.self) { section in
+          Label(section.sidebarTitle, systemImage: section.systemImage)
+            .badge(badgeCount(for: section))
+            .tag(section)
+        }
       }
 
       Section("Microscope") {
-        Label("Rollout Field", systemImage: WorkspaceSection.rolloutField.systemImage)
-          .tag(WorkspaceSection.rolloutField)
-          .badge(alertCount)
-        Label("Training Dynamics", systemImage: WorkspaceSection.trainingDynamics.systemImage)
-          .tag(WorkspaceSection.trainingDynamics)
-        Label("Token Microscope", systemImage: WorkspaceSection.tokenMicroscope.systemImage)
-          .tag(WorkspaceSection.tokenMicroscope)
-        Label("Ablation Arena", systemImage: WorkspaceSection.ablationArena.systemImage)
-          .tag(WorkspaceSection.ablationArena)
-          .badge(savedRunsCount)
+        ForEach(microscopeSections, id: \.self) { section in
+          Label(section.sidebarTitle, systemImage: section.systemImage)
+            .badge(badgeCount(for: section))
+            .tag(section)
+        }
       }
     }
     .listStyle(.sidebar)
   }
-}
-
-public extension Notification.Name {
-  static let microRLVRRunProbe = Notification.Name("microrlvr.runProbe")
-  static let microRLVRToggleTraining = Notification.Name("microrlvr.toggleTraining")
-  static let microRLVRTogglePause = Notification.Name("microrlvr.togglePause")
-  static let microRLVRSelectMode = Notification.Name("microrlvr.selectMode")
-  static let microRLVRExportReport = Notification.Name("microrlvr.exportReport")
 }

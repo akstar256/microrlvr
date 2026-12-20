@@ -56,7 +56,7 @@ struct OnboardingProbeView: View {
       .padding(DesignTokens.Spacing.xl)
       .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .background(DesignTokens.Colors.canvasVoid.opacity(0.45))
+    .background(DesignTokens.Colors.canvasVoid)
   }
 }
 
@@ -125,7 +125,7 @@ private struct ProbeHeaderSection: View {
       }
       .padding(.horizontal, 12)
       .padding(.vertical, 6)
-      .background(.regularMaterial, in: Capsule())
+      .background(DesignTokens.Colors.instrumentSurface, in: Capsule())
       .overlay {
         Capsule()
           .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -179,7 +179,7 @@ private struct HardwareCardSection: View {
         )
       }
       .frame(maxWidth: .infinity)
-      .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
       .overlay {
         RoundedRectangle(cornerRadius: 12, style: .continuous)
           .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -263,57 +263,80 @@ private struct RuntimePackagesSection: View {
 
         Divider()
 
-        Table(packages) {
-          TableColumn("Package") { pkg in
-            HStack(spacing: 6) {
-              Text(pkg.name)
-                .font(DesignTokens.Typography.monoBody)
-                .foregroundStyle(DesignTokens.Colors.textPrimary)
-              if !pkg.isRequired {
-                Text("Optional")
-                  .font(.caption2)
-                  .foregroundStyle(DesignTokens.Colors.textTertiary)
-              }
-            }
-          }
-          .width(min: 140, ideal: 210)
-
-          TableColumn("Status") { pkg in
-            HStack(spacing: 6) {
-              Image(systemName: pkg.isSatisfied ? "checkmark.circle.fill" : (pkg.isRequired ? "xmark.circle.fill" : "minus.circle"))
-                .font(.caption)
-                .foregroundStyle(
-                  pkg.isSatisfied
-                    ? DesignTokens.Colors.verifiedTeal
-                    : (pkg.isRequired ? DesignTokens.Colors.negativeCrimson : DesignTokens.Colors.neutralSlate)
-                )
-                .accessibilityHidden(true)
-              Text(pkg.isSatisfied ? "Installed" : (pkg.isRequired ? "Missing" : "Not Installed"))
-                .font(.subheadline)
-                .foregroundStyle(
-                  pkg.isSatisfied
-                    ? DesignTokens.Colors.textSecondary
-                    : (pkg.isRequired ? DesignTokens.Colors.crimsonText : DesignTokens.Colors.slateText)
-                )
-            }
-          }
-          .width(min: 110, ideal: 130)
-
-          TableColumn("Version") { pkg in
-            Text(pkg.installedVersion ?? "—")
-              .font(DesignTokens.Typography.monoLabel)
-              .monoNumeric()
+        // Native SwiftUI Grid replaces embedded NSTableView inside ScrollView to eliminate layout hitches.
+        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 0) {
+          GridRow {
+            Text("Package")
+              .font(.caption.weight(.semibold))
               .foregroundStyle(DesignTokens.Colors.textSecondary)
+              .frame(maxWidth: .infinity, alignment: .leading)
+            Text("Status")
+              .font(.caption.weight(.semibold))
+              .foregroundStyle(DesignTokens.Colors.textSecondary)
+              .frame(width: 120, alignment: .leading)
+            Text("Version")
+              .font(.caption.weight(.semibold))
+              .foregroundStyle(DesignTokens.Colors.textSecondary)
+              .frame(width: 96, alignment: .trailing)
           }
-          .width(min: 80, ideal: 100)
+          .padding(.horizontal, DesignTokens.Spacing.lg)
+          .padding(.vertical, 8)
+          .background(DesignTokens.Colors.panelGraphite)
+
+          Divider()
+
+          ForEach(Array(packages.enumerated()), id: \.element.id) { index, pkg in
+            GridRow {
+              HStack(spacing: 6) {
+                Text(pkg.name)
+                  .font(DesignTokens.Typography.monoBody)
+                  .foregroundStyle(DesignTokens.Colors.textPrimary)
+                if !pkg.isRequired {
+                  Text("Optional")
+                    .font(.caption2)
+                    .foregroundStyle(DesignTokens.Colors.textTertiary)
+                }
+              }
+              .frame(maxWidth: .infinity, alignment: .leading)
+
+              HStack(spacing: 6) {
+                Image(systemName: pkg.isSatisfied ? "checkmark.circle.fill" : (pkg.isRequired ? "xmark.circle.fill" : "minus.circle"))
+                  .font(.caption)
+                  .foregroundStyle(
+                    pkg.isSatisfied
+                      ? DesignTokens.Colors.verifiedTeal
+                      : (pkg.isRequired ? DesignTokens.Colors.negativeCrimson : DesignTokens.Colors.neutralSlate)
+                  )
+                  .accessibilityHidden(true)
+                Text(pkg.isSatisfied ? "Installed" : (pkg.isRequired ? "Missing" : "Not Installed"))
+                  .font(.subheadline)
+                  .foregroundStyle(
+                    pkg.isSatisfied
+                      ? DesignTokens.Colors.textSecondary
+                      : (pkg.isRequired ? DesignTokens.Colors.crimsonText : DesignTokens.Colors.slateText)
+                  )
+              }
+              .frame(width: 120, alignment: .leading)
+
+              Text(pkg.installedVersion ?? "—")
+                .font(DesignTokens.Typography.monoLabel)
+                .monoNumeric()
+                .foregroundStyle(DesignTokens.Colors.textSecondary)
+                .frame(width: 96, alignment: .trailing)
+            }
+            .padding(.horizontal, DesignTokens.Spacing.lg)
+            .padding(.vertical, 8)
+            .background(index.isMultiple(of: 2) ? Color.clear : DesignTokens.Colors.panelGraphite.opacity(0.45))
+
+            if index < packages.count - 1 {
+              Divider()
+                .padding(.leading, DesignTokens.Spacing.lg)
+            }
+          }
         }
-        .tableStyle(.inset(alternatesRowBackgrounds: true))
-        .scrollDisabled(true)
-        .scrollContentBackground(.hidden)
-        .frame(height: CGFloat(packages.count) * 28 + 34)
       }
       .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-      .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
       .overlay {
         RoundedRectangle(cornerRadius: 12, style: .continuous)
           .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -388,7 +411,7 @@ private struct CachedModelsSection: View {
           }
         }
       }
-      .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
       .overlay {
         RoundedRectangle(cornerRadius: 12, style: .continuous)
           .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -460,7 +483,7 @@ private struct DiagnosticsSection: View {
           Spacer()
         }
         .padding(DesignTokens.Spacing.lg)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {
           RoundedRectangle(cornerRadius: 12, style: .continuous)
             .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -501,7 +524,7 @@ private struct DiagnosticsSection: View {
             }
           }
         }
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {
           RoundedRectangle(cornerRadius: 12, style: .continuous)
             .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -542,7 +565,7 @@ private struct ProbeLoadingCard: View {
     }
     .frame(maxWidth: .infinity)
     .padding(.vertical, 56)
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     .overlay {
       RoundedRectangle(cornerRadius: 12, style: .continuous)
         .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)

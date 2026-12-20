@@ -8,6 +8,7 @@ build/
 .build/
 .swiftpm/
 *.xcresult
+*.profraw
 .venv/
 __pycache__/
 *.pyc

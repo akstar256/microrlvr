@@ -1,14 +1,21 @@
 import Charts
 import MicroRLVRCore
 import MicroRLVRMetal
+import Observation
 import SwiftUI
+
+@MainActor
+@Observable
+final class DynamicsHoverState {
+  var hoveredStep: StepTelemetry?
+}
 
 struct TrainingDynamicsView: View {
   let store: RLVRSessionStore
   let klCeiling: Double
   let onStartTraining: () -> Void
 
-  @State private var hoveredStep: StepTelemetry?
+  @State private var hoverState = DynamicsHoverState()
 
   var body: some View {
     ScrollView {
@@ -38,7 +45,11 @@ struct TrainingDynamicsView: View {
               telemetry: store.telemetry,
               alerts: store.alerts,
               klCeiling: klCeiling,
-              onHoverStep: { hoveredStep = $0 }
+              onHoverStep: { step in
+                if hoverState.hoveredStep?.step != step?.step {
+                  hoverState.hoveredStep = step
+                }
+              }
             )
             .frame(height: 260)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -47,7 +58,7 @@ struct TrainingDynamicsView: View {
                 .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
             }
 
-            HoverTelemetryReadoutBar(point: hoveredStep ?? store.latestStepTelemetry, isHovering: hoveredStep != nil)
+            HoverTelemetryReadoutBar(hoverState: hoverState, fallback: store.latestStepTelemetry)
           }
 
           HStack(alignment: .top, spacing: DesignTokens.Spacing.lg) {
@@ -59,7 +70,7 @@ struct TrainingDynamicsView: View {
             title: "No Dynamics Telemetry",
             symbol: "chart.xyaxis.line",
             description: store.runState.isActive
-              ? (store.stderrTail.last ?? "Training active — waiting for Step 0 telemetry from the MLX engine…")
+              ? (store.statusMessage ?? "Waiting for step 0 telemetry from the MLX engine…")
               : "Start a training run to inspect KL divergence, policy entropy, clip fraction, and response-length drift.",
             isLoading: store.runState.isActive,
             onStartTraining: onStartTraining
@@ -69,15 +80,18 @@ struct TrainingDynamicsView: View {
       .padding(DesignTokens.Spacing.xl)
       .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .background(DesignTokens.Colors.canvasVoid.opacity(0.45))
+    .background(DesignTokens.Colors.canvasVoid)
   }
 }
 
 private struct HoverTelemetryReadoutBar: View {
-  let point: StepTelemetry?
-  let isHovering: Bool
+  let hoverState: DynamicsHoverState
+  let fallback: StepTelemetry?
 
   var body: some View {
+    let isHovering = hoverState.hoveredStep != nil
+    let point = hoverState.hoveredStep ?? fallback
+
     HStack(spacing: DesignTokens.Spacing.lg) {
       if let point {
         Text(isHovering ? "Crosshair" : "Latest")
@@ -93,7 +107,7 @@ private struct HoverTelemetryReadoutBar: View {
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 7)
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     .overlay {
       RoundedRectangle(cornerRadius: 8, style: .continuous)
         .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -152,7 +166,7 @@ private struct RewardAndPassChartCard: View {
     }
     .padding(DesignTokens.Spacing.lg)
     .frame(maxWidth: .infinity)
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     .overlay {
       RoundedRectangle(cornerRadius: 12, style: .continuous)
         .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -202,7 +216,7 @@ private struct ResponseLengthChartCard: View {
     }
     .padding(DesignTokens.Spacing.lg)
     .frame(maxWidth: .infinity)
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     .overlay {
       RoundedRectangle(cornerRadius: 12, style: .continuous)
         .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)

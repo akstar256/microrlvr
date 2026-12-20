@@ -434,24 +434,19 @@ public struct PythonEnvProbe: Sendable {
     process.executableURL = URL(filePath: path)
     process.arguments = ["-I", "-c", script]
 
-    let stdoutPipe = Pipe()
-    let stderrPipe = Pipe()
-    process.standardOutput = stdoutPipe
-    process.standardError = stderrPipe
-
+    let drained: DrainedProcessResult
     do {
-      try process.run()
+      drained = try ProcessPipeDrainer.runAndDrain(process)
     } catch {
       return .failure(.launchFailed(error.localizedDescription))
     }
 
-    let stdoutData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-    let stderrData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
-    process.waitUntilExit()
+    let stdoutData = drained.stdout
+    let stderrData = drained.stderr
 
-    if process.terminationStatus != 0 {
+    if drained.terminationStatus != 0 {
       let errText = String(data: stderrData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-      return .failure(.nonZeroExit(process.terminationStatus, errText))
+      return .failure(.nonZeroExit(drained.terminationStatus, errText))
     }
 
     guard let payload = try? JSONDecoder().decode(PythonInspectionPayload.self, from: stdoutData) else {

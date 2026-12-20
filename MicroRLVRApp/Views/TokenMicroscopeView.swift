@@ -1,14 +1,67 @@
 import MicroRLVRCore
 import MicroRLVRMetal
+import Observation
 import SwiftUI
+
+@MainActor
+@Observable
+final class TokenInspectionState {
+  var hoveredIndex: Int?
+  var selectedIndex: Int? = 0
+  private(set) var cachedRolloutID: String?
+  private(set) var cachedHeatData: [TokenHeatData] = []
+
+  func ensureCached(for sample: RolloutSnapshot) {
+    if cachedRolloutID == sample.id {
+      return
+    }
+    cachedRolloutID = sample.id
+    hoveredIndex = nil
+    selectedIndex = 0
+    cachedHeatData = Self.buildHeatData(for: sample)
+  }
+
+  private static func buildHeatData(for sample: RolloutSnapshot) -> [TokenHeatData] {
+    guard let ids = sample.tokenIDs, !ids.isEmpty else { return [] }
+    let logps = sample.tokenLogprobs ?? []
+    let ents = sample.tokenEntropies ?? []
+    let advs = sample.tokenAdvantages ?? []
+    let transitionSet = detectTransitionIndices(completion: sample.completion, totalCount: ids.count)
+
+    return (0..<ids.count).map { idx in
+      TokenHeatData(
+        advantage: idx < advs.count ? advs[idx] : Float(sample.advantage),
+        entropy: idx < ents.count ? ents[idx] : 0.8,
+        logprob: idx < logps.count ? logps[idx] : -0.5,
+        isTransition: transitionSet.contains(idx) ? 1.0 : 0.0
+      )
+    }
+  }
+
+  private static func detectTransitionIndices(completion: String, totalCount: Int) -> Set<Int> {
+    guard totalCount > 0, !completion.isEmpty else { return [] }
+    var indices = Set<Int>()
+    let markers = ["<think>", "</think>", "```", "\\boxed{", "<answer>"]
+    let totalChars = max(1, completion.count)
+    for marker in markers {
+      var searchStart = completion.startIndex
+      while let range = completion.range(of: marker, range: searchStart..<completion.endIndex) {
+        let charOffset = completion.distance(from: completion.startIndex, to: range.lowerBound)
+        let approxIdx = min(totalCount - 1, max(0, Int(Double(charOffset) / Double(totalChars) * Double(totalCount))))
+        indices.insert(approxIdx)
+        searchStart = range.upperBound
+      }
+    }
+    return indices
+  }
+}
 
 struct TokenMicroscopeView: View {
   let store: RLVRSessionStore
   let namespace: Namespace.ID
   let onStartTraining: () -> Void
 
-  @State private var hoveredTokenIndex: Int?
-  @State private var selectedTokenIndex: Int? = 0
+  @State private var inspectionState = TokenInspectionState()
 
   private var rollout: RolloutSnapshot? {
     store.selectedRollout()
@@ -31,8 +84,6 @@ struct TokenMicroscopeView: View {
               selectedID: sample.id,
               onSelect: { id in
                 store.selectedRolloutID = id
-                selectedTokenIndex = 0
-                hoveredTokenIndex = nil
               }
             )
           }
@@ -51,15 +102,14 @@ struct TokenMicroscopeView: View {
 
           TokenHeatmapSection(
             sample: sample,
-            hoveredIndex: $hoveredTokenIndex,
-            selectedIndex: $selectedTokenIndex
+            state: inspectionState
           )
         } else {
           EmptyMicroscopeState(
             title: "No Rollout Selected",
             symbol: "text.alignleft",
             description: store.runState.isActive
-              ? (store.stderrTail.last ?? "Training active — waiting for Step 0 rollouts to finish sampling…")
+              ? (store.statusMessage ?? "Waiting for first rollout group…")
               : "Run training or click any rollout bar in the Live Rollout Field to inspect per-token log-probabilities, entropy, and advantages.",
             isLoading: store.runState.isActive,
             onStartTraining: onStartTraining
@@ -69,7 +119,7 @@ struct TokenMicroscopeView: View {
       .padding(DesignTokens.Spacing.xl)
       .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .background(DesignTokens.Colors.canvasVoid.opacity(0.45))
+    .background(DesignTokens.Colors.canvasVoid)
   }
 }
 
@@ -147,7 +197,7 @@ private struct RolloutHeaderCard: View {
       metric("Verifier", String(format: "%.1f ms", sample.verifierLatencyMs), DesignTokens.Colors.textSecondary)
     }
     .padding(DesignTokens.Spacing.lg)
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     .overlay {
       RoundedRectangle(cornerRadius: 12, style: .continuous)
         .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -185,7 +235,7 @@ private struct TextSectionCard: View {
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(DesignTokens.Spacing.md)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {
           RoundedRectangle(cornerRadius: 12, style: .continuous)
             .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -280,7 +330,7 @@ private struct CompletionSegmentsCard: View {
         }
       }
       .padding(DesignTokens.Spacing.md)
-      .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
       .overlay {
         RoundedRectangle(cornerRadius: 12, style: .continuous)
           .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -309,44 +359,13 @@ private struct CompletionSegmentsCard: View {
 
 private struct TokenHeatmapSection: View {
   let sample: RolloutSnapshot
-  @Binding var hoveredIndex: Int?
-  @Binding var selectedIndex: Int?
-
-  private var tokenData: [TokenHeatData] {
-    guard let ids = sample.tokenIDs, !ids.isEmpty else { return [] }
-    let logps = sample.tokenLogprobs ?? []
-    let ents = sample.tokenEntropies ?? []
-    let advs = sample.tokenAdvantages ?? []
-    let transitionSet = detectTransitionIndices(completion: sample.completion, totalCount: ids.count)
-
-    return (0..<ids.count).map { idx in
-      TokenHeatData(
-        advantage: idx < advs.count ? advs[idx] : Float(sample.advantage),
-        entropy: idx < ents.count ? ents[idx] : 0.8,
-        logprob: idx < logps.count ? logps[idx] : -0.5,
-        isTransition: transitionSet.contains(idx) ? 1.0 : 0.0
-      )
-    }
-  }
-
-  private func detectTransitionIndices(completion: String, totalCount: Int) -> Set<Int> {
-    guard totalCount > 0, !completion.isEmpty else { return [] }
-    var indices = Set<Int>()
-    let markers = ["<think>", "</think>", "```", "\\boxed{", "<answer>"]
-    let totalChars = max(1, completion.count)
-    for marker in markers {
-      var searchStart = completion.startIndex
-      while let range = completion.range(of: marker, range: searchStart..<completion.endIndex) {
-        let charOffset = completion.distance(from: completion.startIndex, to: range.lowerBound)
-        let approxIdx = min(totalCount - 1, max(0, Int(Double(charOffset) / Double(totalChars) * Double(totalCount))))
-        indices.insert(approxIdx)
-        searchStart = range.upperBound
-      }
-    }
-    return indices
-  }
+  let state: TokenInspectionState
 
   var body: some View {
+    let _ = state.ensureCached(for: sample)
+    let ids = sample.tokenIDs ?? []
+    let heat = state.cachedHeatData
+
     VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
       HStack {
         Text("Token Gradient & Entropy Ribbon")
@@ -358,79 +377,76 @@ private struct TokenHeatmapSection: View {
         LegendSwatch(color: DesignTokens.Colors.verifiedTeal, label: "Reasoning Transition")
       }
 
-      if let ids = sample.tokenIDs, !ids.isEmpty {
-        let heat = tokenData
-        TokenHeatCanvas(
-          tokens: heat,
-          hoveredIndex: hoveredIndex,
-          selectedIndex: selectedIndex,
-          onHoverIndex: { hoveredIndex = $0 },
-          onSelectIndex: { selectedIndex = $0 }
-        )
-        .frame(height: 76)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay {
-          RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
-        }
-
-        if let activeIdx = hoveredIndex ?? selectedIndex, activeIdx >= 0, activeIdx < ids.count {
-          let td = heat[activeIdx]
-          HStack(spacing: DesignTokens.Spacing.lg) {
-            stat("Token Index", "#\(activeIdx)")
-            stat("Token ID", "\(ids[activeIdx])")
-            stat("Log-Prob", String(format: "%.4f", td.logprob))
-            stat("Entropy", String(format: "%.4f", td.entropy))
-            stat("Advantage", String(format: "%+.4f", td.advantage), td.advantage >= 0 ? DesignTokens.Colors.positiveAmber : DesignTokens.Colors.crimsonText)
-            if td.isTransition > 0.5 {
-              Text("Transition")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(DesignTokens.Colors.verifiedTeal)
-            }
-            Spacer()
-          }
-          .padding(.horizontal, 12)
-          .padding(.vertical, 8)
-          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-          .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-              .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
-          }
-        }
-
-        ScrollView(.horizontal, showsIndicators: false) {
-          LazyHStack(spacing: 4) {
-            ForEach(0..<ids.count, id: \.self) { idx in
-              let td = heat[idx]
-              let isSel = idx == selectedIndex
-              Button {
-                selectedIndex = idx
-              } label: {
-                Text("\(ids[idx])")
-                  .font(DesignTokens.Typography.monoLabel)
-                  .monoNumeric()
-                  .foregroundStyle(isSel ? DesignTokens.Colors.inkOnSignal : DesignTokens.Colors.textPrimary)
-                  .padding(.horizontal, 6)
-                  .padding(.vertical, 4)
-                  .background(
-                    isSel
-                      ? DesignTokens.Colors.positiveAmber
-                      : (td.advantage > 0 ? DesignTokens.Colors.positiveAmber.opacity(0.18) : (td.advantage < 0 ? DesignTokens.Colors.negativeCrimson.opacity(0.18) : DesignTokens.Colors.controlWell)),
-                    in: RoundedRectangle(cornerRadius: 5, style: .continuous)
-                  )
-              }
-              .buttonStyle(.plain)
-            }
-          }
-          .padding(.vertical, 2)
-        }
+      if !ids.isEmpty && heat.count == ids.count {
+        TokenHeatStripHost(heat: heat, state: state)
+        TokenDetailReadoutStrip(ids: ids, heat: heat, state: state)
+        TokenChipStrip(ids: ids, heat: heat, state: state)
       } else {
         Text("This rollout does not include per-token log-probability telemetry.")
           .font(.subheadline)
           .foregroundStyle(DesignTokens.Colors.textSecondary)
           .padding(DesignTokens.Spacing.md)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+          .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+      }
+    }
+  }
+}
+
+private struct TokenHeatStripHost: View {
+  let heat: [TokenHeatData]
+  let state: TokenInspectionState
+
+  var body: some View {
+    TokenHeatCanvas(
+      tokens: heat,
+      hoveredIndex: state.hoveredIndex,
+      selectedIndex: state.selectedIndex,
+      onHoverIndex: { idx in
+        if state.hoveredIndex != idx {
+          state.hoveredIndex = idx
+        }
+      },
+      onSelectIndex: { idx in
+        state.selectedIndex = idx
+      }
+    )
+    .frame(height: 76)
+    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    .overlay {
+      RoundedRectangle(cornerRadius: 10, style: .continuous)
+        .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
+    }
+  }
+}
+
+private struct TokenDetailReadoutStrip: View {
+  let ids: [Int]
+  let heat: [TokenHeatData]
+  let state: TokenInspectionState
+
+  var body: some View {
+    if let activeIdx = state.hoveredIndex ?? state.selectedIndex, activeIdx >= 0, activeIdx < ids.count {
+      let td = heat[activeIdx]
+      HStack(spacing: DesignTokens.Spacing.lg) {
+        stat("Token Index", "#\(activeIdx)")
+        stat("Token ID", "\(ids[activeIdx])")
+        stat("Log-Prob", String(format: "%.4f", td.logprob))
+        stat("Entropy", String(format: "%.4f", td.entropy))
+        stat("Advantage", String(format: "%+.4f", td.advantage), td.advantage >= 0 ? DesignTokens.Colors.positiveAmber : DesignTokens.Colors.crimsonText)
+        if td.isTransition > 0.5 {
+          Text("Transition")
+            .font(.caption.weight(.medium))
+            .foregroundStyle(DesignTokens.Colors.verifiedTeal)
+        }
+        Spacer()
+      }
+      .padding(.horizontal, 12)
+      .padding(.vertical, 8)
+      .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+      .overlay {
+        RoundedRectangle(cornerRadius: 8, style: .continuous)
+          .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
       }
     }
   }
@@ -444,6 +460,41 @@ private struct TokenHeatmapSection: View {
         .font(DesignTokens.Typography.monoLabel)
         .monoNumeric()
         .foregroundStyle(color)
+    }
+  }
+}
+
+private struct TokenChipStrip: View {
+  let ids: [Int]
+  let heat: [TokenHeatData]
+  let state: TokenInspectionState
+
+  var body: some View {
+    ScrollView(.horizontal, showsIndicators: false) {
+      LazyHStack(spacing: 4) {
+        ForEach(0..<ids.count, id: \.self) { idx in
+          let td = heat[idx]
+          let isSel = idx == state.selectedIndex
+          Button {
+            state.selectedIndex = idx
+          } label: {
+            Text("\(ids[idx])")
+              .font(DesignTokens.Typography.monoLabel)
+              .monoNumeric()
+              .foregroundStyle(isSel ? DesignTokens.Colors.inkOnSignal : DesignTokens.Colors.textPrimary)
+              .padding(.horizontal, 6)
+              .padding(.vertical, 4)
+              .background(
+                isSel
+                  ? DesignTokens.Colors.positiveAmber
+                  : (td.advantage > 0 ? DesignTokens.Colors.positiveAmber.opacity(0.18) : (td.advantage < 0 ? DesignTokens.Colors.negativeCrimson.opacity(0.18) : DesignTokens.Colors.controlWell)),
+                in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+              )
+          }
+          .buttonStyle(.plain)
+        }
+      }
+      .padding(.vertical, 2)
     }
   }
 }

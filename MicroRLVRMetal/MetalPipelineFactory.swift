@@ -76,7 +76,7 @@ public enum MetalPipelineFactory {
 
   /// Encodes and waits for a real offscreen GPU render pass for the given shader to verify compilation and runtime execution.
   public static func verifyOffscreenRenderPass(shader: MetalShaderID, size: Int = 64) throws -> Bool {
-    guard let device = MTLCreateSystemDefaultDevice() else {
+    guard let device = MetalCapabilities.sharedDevice else {
       throw MetalPipelineError.deviceUnavailable
     }
     guard let queue = device.makeCommandQueue() else {

@@ -24,9 +24,10 @@ public struct TokenHeatCanvas: View {
   }
 
   public var body: some View {
-    if MTLCreateSystemDefaultDevice() != nil {
+    if MetalCapabilities.sharedDevice != nil {
       MetalSurfaceView<TokenHeatRenderer>(
         preferredFPS: 120,
+        isOnDemand: true,
         makeCoordinator: { device in
           TokenHeatRenderer(device: device)
         },
@@ -46,10 +47,12 @@ public struct TokenHeatCanvas: View {
   }
 }
 
+@MainActor
 final class TokenHeatRenderer: NSObject, MetalRingRenderer {
   private static let ringCount = 3
   private static let maxTokens = 2048
 
+  private weak var targetView: MTKView?
   private let queue: (any MTLCommandQueue)?
   private let pipeline: (any MTLRenderPipelineState)?
   private let uniformBuffers: [any MTLBuffer]
@@ -63,6 +66,7 @@ final class TokenHeatRenderer: NSObject, MetalRingRenderer {
   private var maxAbsAdv: Float = 1.0
   private var hoveredIndex = -1
   private var selectedIndex = -1
+  private var lastSignature: Int = 0
   private var onHoverIndex: ((Int?) -> Void)?
   private var onSelectIndex: ((Int) -> Void)?
 
@@ -85,6 +89,10 @@ final class TokenHeatRenderer: NSObject, MetalRingRenderer {
     super.init()
   }
 
+  func attach(view: MTKView) {
+    self.targetView = view
+  }
+
   func configure(
     tokens: [TokenHeatData],
     hoveredIndex: Int?,
@@ -94,8 +102,26 @@ final class TokenHeatRenderer: NSObject, MetalRingRenderer {
   ) {
     self.onHoverIndex = onHoverIndex
     self.onSelectIndex = onSelectIndex
-    self.hoveredIndex = hoveredIndex ?? -1
-    self.selectedIndex = selectedIndex ?? -1
+
+    let nextHover = hoveredIndex ?? -1
+    let nextSelect = selectedIndex ?? -1
+    var hasher = Hasher()
+    hasher.combine(tokens.count)
+    hasher.combine(nextHover)
+    hasher.combine(nextSelect)
+    hasher.combine(tokens.first?.logprob)
+    hasher.combine(tokens.first?.advantage)
+    hasher.combine(tokens.count > 1 ? tokens[tokens.count / 2].logprob : 0)
+    hasher.combine(tokens.last?.logprob)
+    hasher.combine(tokens.last?.advantage)
+    let sig = hasher.finalize()
+    if sig == lastSignature && !tokens.isEmpty {
+      return
+    }
+    lastSignature = sig
+
+    self.hoveredIndex = nextHover
+    self.selectedIndex = nextSelect
 
     let count = min(Self.maxTokens, tokens.count)
     self.tokenCount = count
@@ -108,6 +134,10 @@ final class TokenHeatRenderer: NSObject, MetalRingRenderer {
     }
     self.maxEntropy = maxE
     self.maxAbsAdv = maxA
+
+    if let view = targetView {
+      view.setNeedsDisplay(view.bounds)
+    }
   }
 
   func handlePointerMove(_ normalizedUV: CGPoint?) {
@@ -115,6 +145,9 @@ final class TokenHeatRenderer: NSObject, MetalRingRenderer {
       if hoveredIndex != -1 {
         hoveredIndex = -1
         onHoverIndex?(nil)
+        if let view = targetView {
+          view.setNeedsDisplay(view.bounds)
+        }
       }
       return
     }
@@ -122,6 +155,9 @@ final class TokenHeatRenderer: NSObject, MetalRingRenderer {
     if idx != hoveredIndex {
       hoveredIndex = idx
       onHoverIndex?(idx >= 0 ? idx : nil)
+      if let view = targetView {
+        view.setNeedsDisplay(view.bounds)
+      }
     }
   }
 
@@ -130,6 +166,9 @@ final class TokenHeatRenderer: NSObject, MetalRingRenderer {
     guard idx >= 0 && idx < tokenCount else { return }
     selectedIndex = idx
     onSelectIndex?(idx)
+    if let view = targetView {
+      view.setNeedsDisplay(view.bounds)
+    }
   }
 
   private func hitTestToken(normalizedX: Float) -> Int {
@@ -142,6 +181,7 @@ final class TokenHeatRenderer: NSObject, MetalRingRenderer {
 
   func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
     viewportSize = view.bounds.size
+    view.setNeedsDisplay(view.bounds)
   }
 
   func draw(in view: MTKView) {

@@ -22,6 +22,10 @@ public actor RLVRProcessOrchestrator {
   private let sessionStore: RLVRSessionStore
   private var process: Process?
   private var activePID: pid_t?
+  private var activeStdoutPipe: Pipe?
+  private var activeStderrPipe: Pipe?
+  private var activeStdoutContinuation: AsyncStream<Data>.Continuation?
+  private var activeStderrContinuation: AsyncStream<Data>.Continuation?
   private var stdoutTask: Task<Void, Never>?
   private var stderrTask: Task<Void, Never>?
   private var exitWaiters: [CheckedContinuation<Int32?, Never>] = []
@@ -165,6 +169,10 @@ public actor RLVRProcessOrchestrator {
     _ = setpgid(pid, pid)
     self.process = proc
     self.activePID = pid
+    self.activeStdoutPipe = stdoutPipe
+    self.activeStderrPipe = stderrPipe
+    self.activeStdoutContinuation = stdoutCont
+    self.activeStderrContinuation = stderrCont
     await sessionStore.setRunState(.running)
 
     let store = self.sessionStore
@@ -190,6 +198,8 @@ public actor RLVRProcessOrchestrator {
 
   public func stop(gracePeriod: Duration = .seconds(3)) async {
     guard let pid = activePID, let proc = process else {
+      forceClosePipes()
+      await drainStreamTasks()
       return
     }
     await sessionStore.setRunState(.stopping)
@@ -203,10 +213,12 @@ public actor RLVRProcessOrchestrator {
       if !exitedGracefully && proc.isRunning {
         Self.sendSignal(SIGKILL, toProcessGroupOrPID: pid)
         _ = await waitForExit(timeout: .seconds(2))
+        forceClosePipes()
       }
     }
 
     await drainStreamTasks()
+    forceClosePipes()
     let currentState = await MainActor.run(body: { sessionStore.runState })
     if currentState.isActive {
       await sessionStore.setRunState(.stopped)
@@ -260,6 +272,23 @@ public actor RLVRProcessOrchestrator {
     stderrTask = nil
     await outTask?.value
     await errTask?.value
+  }
+
+  private func forceClosePipes() {
+    if let outPipe = activeStdoutPipe {
+      outPipe.fileHandleForReading.readabilityHandler = nil
+      try? outPipe.fileHandleForReading.close()
+      activeStdoutPipe = nil
+    }
+    if let errPipe = activeStderrPipe {
+      errPipe.fileHandleForReading.readabilityHandler = nil
+      try? errPipe.fileHandleForReading.close()
+      activeStderrPipe = nil
+    }
+    activeStdoutContinuation?.finish()
+    activeStdoutContinuation = nil
+    activeStderrContinuation?.finish()
+    activeStderrContinuation = nil
   }
 
   private static func sendSignal(_ sig: Int32, toProcessGroupOrPID pid: pid_t) {

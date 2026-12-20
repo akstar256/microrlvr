@@ -6,6 +6,7 @@ struct AppDefinition: App {
   #if DEBUG
   @Environment(\.openWindow) private var openWindow
   #endif
+  @FocusedValue(\.microRLVRCommands) private var activeCommands
 
   var body: some Scene {
     DocumentGroup { document in
@@ -23,55 +24,64 @@ struct AppDefinition: App {
     .commands {
       CommandGroup(after: .importExport) {
         Button("Export Benchmark Report…") {
-          NotificationCenter.default.post(name: .microRLVRExportReport, object: nil)
+          activeCommands?.exportReport()
         }
         .keyboardShortcut("e", modifiers: .command)
+        .disabled(activeCommands == nil)
       }
 
       CommandMenu("Training") {
         Button("Start / Stop Training") {
-          NotificationCenter.default.post(name: .microRLVRToggleTraining, object: nil)
+          activeCommands?.toggleTraining()
         }
         .keyboardShortcut("r", modifiers: .command)
+        .disabled(activeCommands == nil)
 
         Button("Pause / Resume Training") {
-          NotificationCenter.default.post(name: .microRLVRTogglePause, object: nil)
+          activeCommands?.togglePause()
         }
         .keyboardShortcut("p", modifiers: [.command, .option])
+        .disabled(activeCommands == nil)
 
         Divider()
 
         Button("Environment") {
-          NotificationCenter.default.post(name: .microRLVRSelectMode, object: WorkspaceSection.environment)
+          activeCommands?.selectMode(.environment)
         }
         .keyboardShortcut("1", modifiers: .command)
+        .disabled(activeCommands == nil)
 
         Button("Rollout Field") {
-          NotificationCenter.default.post(name: .microRLVRSelectMode, object: WorkspaceSection.rolloutField)
+          activeCommands?.selectMode(.rolloutField)
         }
         .keyboardShortcut("2", modifiers: .command)
+        .disabled(activeCommands == nil)
 
         Button("Training Dynamics") {
-          NotificationCenter.default.post(name: .microRLVRSelectMode, object: WorkspaceSection.trainingDynamics)
+          activeCommands?.selectMode(.trainingDynamics)
         }
         .keyboardShortcut("3", modifiers: .command)
+        .disabled(activeCommands == nil)
 
         Button("Token Microscope") {
-          NotificationCenter.default.post(name: .microRLVRSelectMode, object: WorkspaceSection.tokenMicroscope)
+          activeCommands?.selectMode(.tokenMicroscope)
         }
         .keyboardShortcut("4", modifiers: .command)
+        .disabled(activeCommands == nil)
 
         Button("Ablation Arena") {
-          NotificationCenter.default.post(name: .microRLVRSelectMode, object: WorkspaceSection.ablationArena)
+          activeCommands?.selectMode(.ablationArena)
         }
         .keyboardShortcut("5", modifiers: .command)
+        .disabled(activeCommands == nil)
       }
 
       CommandMenu("Environment") {
         Button("Re-Probe Environment") {
-          NotificationCenter.default.post(name: .microRLVRRunProbe, object: nil)
+          activeCommands?.runProbe()
         }
         .keyboardShortcut("p", modifiers: [.command, .shift])
+        .disabled(activeCommands == nil)
       }
 
       #if DEBUG

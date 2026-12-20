@@ -43,6 +43,7 @@ public final class RLVRSessionStore {
   public private(set) var lastCheckpointPath: String?
   public private(set) var droppedLineCount: Int = 0
   public private(set) var stderrTail: [String] = []
+  public private(set) var statusMessage: String?
   public var inspectedStep: Int?
   public var selectedRolloutID: String?
 
@@ -97,6 +98,7 @@ public final class RLVRSessionStore {
     lastCheckpointPath = nil
     droppedLineCount = 0
     stderrTail = []
+    statusMessage = "Starting training process…"
     activeRunID = nil
     inspectedStep = nil
     selectedRolloutID = nil
@@ -122,6 +124,12 @@ public final class RLVRSessionStore {
     var sawNewTelemetry = false
     for event in events {
       switch event {
+      case .status(_, let message):
+        statusMessage = message
+        if runState == .idle {
+          runState = .starting
+        }
+
       case .started(let runID, _, _, _, _):
         activeRunID = runID
         runState = .running
@@ -133,6 +141,7 @@ public final class RLVRSessionStore {
         if selectedRolloutID == nil {
           selectedRolloutID = stepRollouts.first?.id
         }
+        statusMessage = nil
         sawNewTelemetry = true
         if runState == .starting {
           runState = .running
@@ -145,16 +154,19 @@ public final class RLVRSessionStore {
         if let checkpointPath {
           lastCheckpointPath = checkpointPath
         }
+        statusMessage = nil
         runState = .completed
 
       case .stopped(_, _, let checkpointPath):
         if let checkpointPath {
           lastCheckpointPath = checkpointPath
         }
+        statusMessage = nil
         runState = .stopped
 
       case .error(let message, let fatal):
         if fatal {
+          statusMessage = nil
           runState = .failed(message)
         }
       }

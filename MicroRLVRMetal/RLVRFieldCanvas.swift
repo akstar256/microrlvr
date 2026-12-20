@@ -24,9 +24,10 @@ public struct RLVRFieldCanvas: View {
   }
 
   public var body: some View {
-    if MTLCreateSystemDefaultDevice() != nil {
+    if MetalCapabilities.sharedDevice != nil {
       MetalSurfaceView<RLVRFieldRenderer>(
         preferredFPS: 120,
+        isOnDemand: false,
         makeCoordinator: { device in
           RLVRFieldRenderer(device: device)
         },
@@ -46,11 +47,13 @@ public struct RLVRFieldCanvas: View {
   }
 }
 
-final class RLVRFieldRenderer: NSObject, MetalRingRenderer {
+@MainActor
+public final class RLVRFieldRenderer: NSObject, MetalRingRenderer {
   private static let ringCount = 3
   private static let maxBars = 32
   private static let binsPerBar = 64
 
+  private weak var targetView: MTKView?
   private let queue: (any MTLCommandQueue)?
   private let pipeline: (any MTLRenderPipelineState)?
   private let uniformBuffers: [any MTLBuffer]
@@ -74,10 +77,13 @@ final class RLVRFieldRenderer: NSObject, MetalRingRenderer {
   private var selectedIndex: Int = -1
   private var hoveredIndex: Int = -1
   private var zeroVarianceFlag: Float = 0
+  private var lastConfiguredSignature: Int = 0
   private var onHoverIndex: ((Int?) -> Void)?
   private var onSelectRollout: ((RolloutSnapshot) -> Void)?
 
-  init(device: any MTLDevice) {
+  public private(set) var isSettled: Bool = false
+
+  public init(device: any MTLDevice) {
     self.queue = device.makeCommandQueue()
     self.pipeline = try? MetalPipelineFactory.makePipeline(device: device, shader: .rlvrField)
 
@@ -101,7 +107,11 @@ final class RLVRFieldRenderer: NSObject, MetalRingRenderer {
     super.init()
   }
 
-  func configure(
+  public func attach(view: MTKView) {
+    self.targetView = view
+  }
+
+  public func configure(
     rollouts: [RolloutSnapshot],
     maxTokens: Int,
     selectedRolloutID: String?,
@@ -113,9 +123,27 @@ final class RLVRFieldRenderer: NSObject, MetalRingRenderer {
     self.maxTokens = Float(max(1, maxTokens))
 
     let clipped = Array(rollouts.prefix(Self.maxBars))
+    let newSelectedIndex = clipped.firstIndex(where: { $0.id == selectedRolloutID }) ?? -1
+
+    var hasher = Hasher()
+    hasher.combine(clipped.count)
+    hasher.combine(maxTokens)
+    hasher.combine(newSelectedIndex)
+    for item in clipped {
+      hasher.combine(item.id)
+      hasher.combine(item.advantage)
+      hasher.combine(item.tokenCount)
+      hasher.combine(item.verifierPassed)
+    }
+    let signature = hasher.finalize()
+    if signature == lastConfiguredSignature && !clipped.isEmpty {
+      return
+    }
+    lastConfiguredSignature = signature
+
     let countChanged = clipped.count != self.rollouts.count
     self.rollouts = clipped
-    self.selectedIndex = clipped.firstIndex(where: { $0.id == selectedRolloutID }) ?? -1
+    self.selectedIndex = newSelectedIndex
 
     let maxAbsAdv = max(0.05, clipped.map { abs(Float($0.advantage)) }.max() ?? 1.0)
     let rewards = clipped.map(\.reward)
@@ -161,13 +189,58 @@ final class RLVRFieldRenderer: NSObject, MetalRingRenderer {
         }
       }
     }
+
+    wakeRenderLoop()
   }
 
-  func handlePointerMove(_ normalizedUV: CGPoint?) {
+  public func wakeRenderLoop() {
+    isSettled = false
+    lastFrameTime = CACurrentMediaTime()
+    targetView?.isPaused = false
+  }
+
+  /// Advances spring physics one step and returns whether motion has settled.
+  @discardableResult
+  public func stepSpring(dt: Float) -> Bool {
+    let stiffness: Float = 190.0
+    let damping: Float = 24.0
+    let activeCount = rollouts.count
+    var maxDisp: Float = 0
+    var maxVel: Float = 0
+
+    for i in 0..<activeCount {
+      let disp = targetAdvantages[i] - currentAdvantages[i]
+      let accel = disp * stiffness - advantageVelocities[i] * damping
+      advantageVelocities[i] += accel * dt
+      currentAdvantages[i] += advantageVelocities[i] * dt
+      let fracDisp = targetFractions[i] - currentFractions[i]
+      currentFractions[i] += fracDisp * min(1.0, dt * 14.0)
+      barScratch[i].advantage = currentAdvantages[i]
+      barScratch[i].tokenFraction = currentFractions[i]
+      maxDisp = max(maxDisp, abs(targetAdvantages[i] - currentAdvantages[i]), abs(targetFractions[i] - currentFractions[i]))
+      maxVel = max(maxVel, abs(advantageVelocities[i]))
+    }
+
+    let settled = (maxDisp <= 0.0005 && maxVel <= 0.0005)
+    if settled {
+      for i in 0..<activeCount {
+        currentAdvantages[i] = targetAdvantages[i]
+        currentFractions[i] = targetFractions[i]
+        advantageVelocities[i] = 0
+        barScratch[i].advantage = currentAdvantages[i]
+        barScratch[i].tokenFraction = currentFractions[i]
+      }
+    }
+    isSettled = settled
+    return settled
+  }
+
+  public func handlePointerMove(_ normalizedUV: CGPoint?) {
     guard let uv = normalizedUV else {
       if hoveredIndex != -1 {
         hoveredIndex = -1
         onHoverIndex?(nil)
+        wakeRenderLoop()
       }
       return
     }
@@ -175,14 +248,16 @@ final class RLVRFieldRenderer: NSObject, MetalRingRenderer {
     if idx != hoveredIndex {
       hoveredIndex = idx
       onHoverIndex?(idx >= 0 ? idx : nil)
+      wakeRenderLoop()
     }
   }
 
-  func handlePointerClick(_ normalizedUV: CGPoint) {
+  public func handlePointerClick(_ normalizedUV: CGPoint) {
     let idx = hitTestRow(normalizedY: Float(normalizedUV.y))
     guard idx >= 0 && idx < rollouts.count else { return }
     selectedIndex = idx
     onSelectRollout?(rollouts[idx])
+    wakeRenderLoop()
   }
 
   private func hitTestRow(normalizedY: Float) -> Int {
@@ -202,11 +277,12 @@ final class RLVRFieldRenderer: NSObject, MetalRingRenderer {
     return (relY - Float(rowIdx) * stride) <= rowH ? rowIdx : -1
   }
 
-  func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
+  public func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
     viewportSize = view.bounds.size
+    wakeRenderLoop()
   }
 
-  func draw(in view: MTKView) {
+  public func draw(in view: MTKView) {
     guard let pipeline,
           let queue,
           !uniformBuffers.isEmpty,
@@ -224,19 +300,8 @@ final class RLVRFieldRenderer: NSObject, MetalRingRenderer {
     lastFrameTime = now
     viewportSize = view.bounds.size
 
-    // Damped spring interpolation matching UI motion feel (zero allocations).
-    let stiffness: Float = 190.0
-    let damping: Float = 24.0
+    let settled = stepSpring(dt: dt)
     let activeCount = rollouts.count
-    for i in 0..<activeCount {
-      let disp = targetAdvantages[i] - currentAdvantages[i]
-      let accel = disp * stiffness - advantageVelocities[i] * damping
-      advantageVelocities[i] += accel * dt
-      currentAdvantages[i] += advantageVelocities[i] * dt
-      currentFractions[i] += (targetFractions[i] - currentFractions[i]) * min(1.0, dt * 14.0)
-      barScratch[i].advantage = currentAdvantages[i]
-      barScratch[i].tokenFraction = currentFractions[i]
-    }
 
     let slot = ringIndex % Self.ringCount
     ringIndex += 1
@@ -265,6 +330,10 @@ final class RLVRFieldRenderer: NSObject, MetalRingRenderer {
     encoder.endEncoding()
     cmdBuffer.present(drawable)
     cmdBuffer.commit()
+
+    if settled {
+      view.isPaused = true
+    }
   }
 }
 

@@ -22,7 +22,9 @@ struct AblationArenaView: View {
     var runs = document.savedRuns
     if !store.telemetry.isEmpty {
       let alreadyPinned = runs.contains {
-        $0.telemetry == store.telemetry && $0.algorithm == document.recipe.algorithm
+        $0.telemetry.count == store.telemetry.count
+          && $0.telemetry.last?.step == store.telemetry.last?.step
+          && $0.algorithm == document.recipe.algorithm
       }
       if !alreadyPinned {
         runs.append(
@@ -93,7 +95,7 @@ struct AblationArenaView: View {
             }
           }
           .frame(maxWidth: .infinity, minHeight: 360)
-          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+          .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
           .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
               .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -128,7 +130,7 @@ struct AblationArenaView: View {
       .padding(DesignTokens.Spacing.xl)
       .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .background(DesignTokens.Colors.canvasVoid.opacity(0.45))
+    .background(DesignTokens.Colors.canvasVoid)
   }
 
   private func runHeldOutEval() async {
@@ -294,7 +296,7 @@ private struct StatusInlineBanner: View {
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 8)
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     .overlay {
       RoundedRectangle(cornerRadius: 10, style: .continuous)
         .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -319,7 +321,7 @@ private struct PinnedRunsTableCard: View {
           .foregroundStyle(DesignTokens.Colors.textSecondary)
           .padding(DesignTokens.Spacing.md)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+          .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
       } else {
         Table(runs, selection: $selectedRunID) {
           TableColumn("Run") { run in
@@ -377,7 +379,7 @@ private struct PinnedRunsTableCard: View {
         .scrollContentBackground(.hidden)
         .frame(height: CGFloat(max(1, runs.count)) * 30 + 34)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {
           RoundedRectangle(cornerRadius: 12, style: .continuous)
             .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -422,7 +424,7 @@ private struct AblationRewardOverlayChart: View {
     }
     .padding(DesignTokens.Spacing.lg)
     .frame(maxWidth: .infinity)
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     .overlay {
       RoundedRectangle(cornerRadius: 12, style: .continuous)
         .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -464,7 +466,7 @@ private struct AblationKLEntropyOverlayChart: View {
     }
     .padding(DesignTokens.Spacing.lg)
     .frame(maxWidth: .infinity)
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     .overlay {
       RoundedRectangle(cornerRadius: 12, style: .continuous)
         .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -517,7 +519,7 @@ private struct AblationLengthOverlayChart: View {
     }
     .padding(DesignTokens.Spacing.lg)
     .frame(maxWidth: .infinity)
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     .overlay {
       RoundedRectangle(cornerRadius: 12, style: .continuous)
         .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -586,7 +588,7 @@ private struct EvalComparisonCard: View {
       }
     }
     .padding(DesignTokens.Spacing.lg)
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     .overlay {
       RoundedRectangle(cornerRadius: 12, style: .continuous)
         .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
@@ -653,7 +655,7 @@ private struct DiagnosticSummaryCard: View {
     }
     .padding(DesignTokens.Spacing.lg)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .background(DesignTokens.Colors.instrumentSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     .overlay {
       RoundedRectangle(cornerRadius: 12, style: .continuous)
         .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
