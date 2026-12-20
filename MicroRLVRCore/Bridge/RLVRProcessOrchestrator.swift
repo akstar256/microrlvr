@@ -63,14 +63,14 @@ public actor RLVRProcessOrchestrator {
     let recipeData = try encoder.encode(recipe)
     try recipeData.write(to: recipeURL, options: .atomic)
 
-    var args = ["-u", "-m", "rlvr_engine.cli", "train", "--config", recipeURL.path()]
+    var args = ["-u", "-m", "rlvr_engine.cli", "train", "--config", recipeURL.path(percentEncoded: false)]
     if let datasetPath {
       args.append(contentsOf: ["--dataset", datasetPath])
     }
     if let outputDir {
-      args.append(contentsOf: ["--output-dir", outputDir.path()])
+      args.append(contentsOf: ["--output-dir", outputDir.path(percentEncoded: false)])
     } else if let documentURL {
-      args.append(contentsOf: ["--output-dir", documentURL.appending(path: "adapters").path()])
+      args.append(contentsOf: ["--output-dir", documentURL.appending(path: "adapters").path(percentEncoded: false)])
     }
 
     var env = ProcessInfo.processInfo.environment
@@ -101,8 +101,8 @@ public actor RLVRProcessOrchestrator {
     guard !isRunning else {
       throw OrchestratorError.alreadyRunning
     }
-    guard FileManager.default.isExecutableFile(atPath: executableURL.path()) else {
-      throw OrchestratorError.executableNotFound(executableURL.path())
+    guard FileManager.default.isExecutableFile(atPath: executableURL.path(percentEncoded: false)) else {
+      throw OrchestratorError.executableNotFound(executableURL.path(percentEncoded: false))
     }
 
     await sessionStore.resetForNewRun()

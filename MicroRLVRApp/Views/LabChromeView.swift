@@ -467,11 +467,11 @@ struct LabChromeView: View {
     panel.allowsMultipleSelection = false
     panel.showsHiddenFiles = true
     let parentURL = URL(filePath: configuredPythonPath).deletingLastPathComponent()
-    if FileManager.default.fileExists(atPath: parentURL.path()) {
+    if FileManager.default.fileExists(atPath: parentURL.path(percentEncoded: false)) {
       panel.directoryURL = parentURL
     }
     if panel.runModal() == .OK, let url = panel.url {
-      configuredPythonPath = url.path()
+      configuredPythonPath = url.path(percentEncoded: false)
     }
   }
 

@@ -58,7 +58,7 @@ public enum EngineRunner {
     if let adapterPath, !adapterPath.isEmpty {
       let adapterDir = URL(filePath: adapterPath).hasDirectoryPath
         ? adapterPath
-        : URL(filePath: adapterPath).deletingLastPathComponent().path()
+        : URL(filePath: adapterPath).deletingLastPathComponent().path(percentEncoded: false)
       args.append(contentsOf: ["--adapter", adapterDir])
       if compareBase {
         args.append("--compare-base")
@@ -91,13 +91,13 @@ public enum EngineRunner {
     let adapterDir = FileManager.default.fileExists(atPath: adapterPath)
       && (try? URL(filePath: adapterPath).resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
       ? adapterPath
-      : URL(filePath: adapterPath).deletingLastPathComponent().path()
+      : URL(filePath: adapterPath).deletingLastPathComponent().path(percentEncoded: false)
 
     var args = [
       "-m", "rlvr_engine.cli", "export",
       "--model", modelID,
       "--adapter", adapterDir,
-      "--output", outputDir.path(),
+      "--output", outputDir.path(percentEncoded: false),
       "--json",
     ]
     if mergeWeights {

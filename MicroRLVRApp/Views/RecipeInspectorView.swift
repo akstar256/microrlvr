@@ -245,7 +245,7 @@ struct RecipeInspectorView: View {
     panel.canChooseDirectories = false
     panel.allowsMultipleSelection = false
     if panel.runModal() == .OK, let url = panel.url {
-      document.recipe.datasetPath = url.path()
+      document.recipe.datasetPath = url.path(percentEncoded: false)
     }
   }
 

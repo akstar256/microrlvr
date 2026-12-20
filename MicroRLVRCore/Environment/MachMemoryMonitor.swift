@@ -31,6 +31,7 @@ public struct MemorySnapshot: Equatable, Sendable {
   public let metalAllocatedBytes: UInt64
   public let metalRecommendedWorkingSetBytes: UInt64
   public let hasUnifiedMemory: Bool
+  public let kernelPressureLevel: Int32?
 
   public init(
     timestamp: Date = Date(),
@@ -43,7 +44,8 @@ public struct MemorySnapshot: Equatable, Sendable {
     metalDeviceName: String?,
     metalAllocatedBytes: UInt64,
     metalRecommendedWorkingSetBytes: UInt64,
-    hasUnifiedMemory: Bool
+    hasUnifiedMemory: Bool,
+    kernelPressureLevel: Int32? = nil
   ) {
     self.timestamp = timestamp
     self.processFootprintBytes = processFootprintBytes
@@ -56,6 +58,7 @@ public struct MemorySnapshot: Equatable, Sendable {
     self.metalAllocatedBytes = metalAllocatedBytes
     self.metalRecommendedWorkingSetBytes = metalRecommendedWorkingSetBytes
     self.hasUnifiedMemory = hasUnifiedMemory
+    self.kernelPressureLevel = kernelPressureLevel
   }
 
   public var processFootprintGiB: Double {
@@ -90,6 +93,18 @@ public struct MemorySnapshot: Equatable, Sendable {
   }
 
   public var pressureLevel: PressureLevel {
+    if let kernelLevel = kernelPressureLevel {
+      let metalRatio = metalRecommendedWorkingSetBytes > 0
+        ? Double(max(metalAllocatedBytes, processFootprintBytes)) / Double(metalRecommendedWorkingSetBytes)
+        : 0
+      if kernelLevel >= 4 || metalRatio >= 0.90 {
+        return .critical
+      }
+      if kernelLevel >= 2 || metalRatio >= 0.72 {
+        return .elevated
+      }
+      return .nominal
+    }
     if metalRecommendedWorkingSetBytes > 0 {
       let ratio = Double(max(metalAllocatedBytes, processFootprintBytes)) / Double(metalRecommendedWorkingSetBytes)
       if ratio >= 0.85 || systemMemoryUtilization >= 0.90 {
@@ -130,6 +145,7 @@ public enum MachMemoryReader {
   public static func capture(using device: (any MTLDevice)? = MachMemoryReader.sharedMetalDevice) -> MemorySnapshot {
     let (footprint, resident) = readTaskVMInfo()
     let (wired, active, compressed) = readHostVMStats()
+    let kernelPressure = readKernelMemoryPressureLevel()
     let physical = ProcessInfo.processInfo.physicalMemory
 
     let metalName = device?.name
@@ -148,7 +164,8 @@ public enum MachMemoryReader {
       metalDeviceName: metalName,
       metalAllocatedBytes: metalAllocated,
       metalRecommendedWorkingSetBytes: metalWorkingSet,
-      hasUnifiedMemory: unified
+      hasUnifiedMemory: unified,
+      kernelPressureLevel: kernelPressure
     )
   }
 
@@ -186,11 +203,23 @@ public enum MachMemoryReader {
     }
 
     let size = UInt64(pageSize)
+    let appPages = stats.internal_page_count > stats.purgeable_count
+      ? (stats.internal_page_count - stats.purgeable_count)
+      : stats.internal_page_count
     return (
       wired: UInt64(stats.wire_count) * size,
-      active: UInt64(stats.active_count) * size,
+      active: UInt64(appPages) * size,
       compressed: UInt64(stats.compressor_page_count) * size
     )
+  }
+
+  private static func readKernelMemoryPressureLevel() -> Int32? {
+    var level: Int32 = 0
+    var size = MemoryLayout<Int32>.size
+    guard sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, nil, 0) == 0 else {
+      return nil
+    }
+    return level
   }
 }
 

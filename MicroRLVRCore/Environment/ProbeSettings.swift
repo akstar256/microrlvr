@@ -4,7 +4,7 @@ public enum ProbeSettings {
   public static var defaultPythonPath: String {
     FileManager.default.homeDirectoryForCurrentUser
       .appending(path: "MicroRLVREnv/.venv/bin/python")
-      .path()
+      .path(percentEncoded: false)
   }
 
   public static let defaultStarterModelID = RLVRRecipe.defaultStarterModelID
@@ -41,27 +41,27 @@ public enum ProbeSettings {
   public static func resolveEngineSrcPath() -> String? {
     let fm = FileManager.default
     func isValidEngineRoot(_ candidate: URL) -> Bool {
-      fm.fileExists(atPath: candidate.appending(path: "rlvr_engine/trainer.py").path())
+      fm.fileExists(atPath: candidate.appending(path: "rlvr_engine/trainer.py").path(percentEncoded: false))
     }
 
     if let override = configuredEngineSrcPath {
       let url = URL(filePath: override)
       if isValidEngineRoot(url) {
-        return url.path()
+        return url.path(percentEncoded: false)
       }
     }
 
     if let resourceURL = Bundle.main.resourceURL {
       let bundled = resourceURL.appending(path: "rlvr_engine/src")
       if isValidEngineRoot(bundled) {
-        return bundled.path()
+        return bundled.path(percentEncoded: false)
       }
     }
 
     if let envOverride = ProcessInfo.processInfo.environment["MICRORLVR_ENGINE_SRC"] {
       let url = URL(filePath: envOverride)
       if isValidEngineRoot(url) {
-        return url.path()
+        return url.path(percentEncoded: false)
       }
     }
 
@@ -75,10 +75,10 @@ public enum ProbeSettings {
       for _ in 0..<8 {
         let candidate = cursor.appending(path: "rlvr_engine/src")
         if isValidEngineRoot(candidate) {
-          return candidate.path()
+          return candidate.path(percentEncoded: false)
         }
         let parent = cursor.deletingLastPathComponent()
-        if parent.path() == cursor.path() { break }
+        if parent.path(percentEncoded: false) == cursor.path(percentEncoded: false) { break }
         cursor = parent
       }
     }

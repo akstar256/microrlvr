@@ -478,7 +478,7 @@ private struct TokenChipStrip: View {
           Button {
             state.selectedIndex = idx
           } label: {
-            Text("\(ids[idx])")
+            Text(verbatim: String(ids[idx]))
               .font(DesignTokens.Typography.monoLabel)
               .monoNumeric()
               .foregroundStyle(isSel ? DesignTokens.Colors.inkOnSignal : DesignTokens.Colors.textPrimary)

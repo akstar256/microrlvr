@@ -291,6 +291,7 @@ private struct StepScrubberBar: View {
           .monoNumeric()
           .foregroundStyle(DesignTokens.Colors.textTertiary)
       }
+      .labelsHidden()
 
       Button(inspectedStep == nil ? "Live" : "Follow Live", action: onFollowLive)
         .buttonStyle(.bordered)

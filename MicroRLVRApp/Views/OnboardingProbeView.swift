@@ -263,9 +263,9 @@ private struct RuntimePackagesSection: View {
 
         Divider()
 
-        // Native SwiftUI Grid replaces embedded NSTableView inside ScrollView to eliminate layout hitches.
-        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 0) {
-          GridRow {
+        // Native SwiftUI VStack + fixed-column HStack rows eliminate NSTableView hitches and GridRow per-cell background gaps.
+        VStack(alignment: .leading, spacing: 0) {
+          HStack(spacing: 16) {
             Text("Package")
               .font(.caption.weight(.semibold))
               .foregroundStyle(DesignTokens.Colors.textSecondary)
@@ -281,12 +281,12 @@ private struct RuntimePackagesSection: View {
           }
           .padding(.horizontal, DesignTokens.Spacing.lg)
           .padding(.vertical, 8)
-          .background(DesignTokens.Colors.panelGraphite)
+          .background(DesignTokens.Colors.panelGraphite, in: Rectangle())
 
           Divider()
 
           ForEach(Array(packages.enumerated()), id: \.element.id) { index, pkg in
-            GridRow {
+            HStack(spacing: 16) {
               HStack(spacing: 6) {
                 Text(pkg.name)
                   .font(DesignTokens.Typography.monoBody)
@@ -326,7 +326,7 @@ private struct RuntimePackagesSection: View {
             }
             .padding(.horizontal, DesignTokens.Spacing.lg)
             .padding(.vertical, 8)
-            .background(index.isMultiple(of: 2) ? Color.clear : DesignTokens.Colors.panelGraphite.opacity(0.45))
+            .background(index.isMultiple(of: 2) ? Color.clear : DesignTokens.Colors.panelGraphite.opacity(0.45), in: Rectangle())
 
             if index < packages.count - 1 {
               Divider()

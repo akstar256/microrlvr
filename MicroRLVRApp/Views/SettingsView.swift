@@ -84,11 +84,11 @@ struct SettingsView: View {
     panel.allowsMultipleSelection = false
     panel.showsHiddenFiles = true
     let parentURL = URL(filePath: pythonPath).deletingLastPathComponent()
-    if FileManager.default.fileExists(atPath: parentURL.path()) {
+    if FileManager.default.fileExists(atPath: parentURL.path(percentEncoded: false)) {
       panel.directoryURL = parentURL
     }
     if panel.runModal() == .OK, let url = panel.url {
-      pythonPath = url.path()
+      pythonPath = url.path(percentEncoded: false)
     }
   }
 
@@ -99,7 +99,7 @@ struct SettingsView: View {
     panel.canChooseDirectories = true
     panel.allowsMultipleSelection = false
     if panel.runModal() == .OK, let url = panel.url {
-      engineSrcPath = url.path()
+      engineSrcPath = url.path(percentEncoded: false)
     }
   }
 }
