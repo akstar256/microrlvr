@@ -87,10 +87,10 @@ struct RolloutFieldView: View {
           EmptyMicroscopeState(
             title: "No Rollouts Recorded",
             symbol: "waveform.path.ecg",
-            description: store.runState == .starting
-              ? "Loading model weights into Unified Memory and generating the first rollout group…"
+            description: store.runState.isActive
+              ? (store.stderrTail.last ?? "Training active — loading model weights into Unified Memory and sampling Step 0 rollouts on Apple Silicon…")
               : "Start a training run to visualize per-step group advantages and token entropy at 120fps.",
-            isLoading: store.runState == .starting,
+            isLoading: store.runState.isActive,
             onStartTraining: onStartTraining
           )
         }
@@ -100,6 +100,7 @@ struct RolloutFieldView: View {
     }
     .background(DesignTokens.Colors.canvasVoid.opacity(0.45))
     .focusable()
+    .focusEffectDisabled()
     .onKeyPress(.space) {
       if let selected = store.selectedRollout() {
         onInspectRollout(selected)

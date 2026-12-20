@@ -221,20 +221,14 @@ public actor RLVRProcessOrchestrator {
 
   private func waitForExit(timeout: Duration) async -> Bool {
     guard process?.isRunning == true else { return true }
-    let didExit = await withTaskGroup(of: Bool.self) { group in
-      group.addTask {
-        await self.waitForProcessTermination()
-        return true
-      }
-      group.addTask {
-        try? await Task.sleep(for: timeout)
+    let deadline = ContinuousClock.now + timeout
+    while process?.isRunning == true {
+      if ContinuousClock.now >= deadline {
         return false
       }
-      let first = await group.next() ?? false
-      group.cancelAll()
-      return first
+      try? await Task.sleep(for: .milliseconds(50))
     }
-    return didExit
+    return true
   }
 
   private func waitForProcessTermination() async {
@@ -269,8 +263,7 @@ public actor RLVRProcessOrchestrator {
   }
 
   private static func sendSignal(_ sig: Int32, toProcessGroupOrPID pid: pid_t) {
-    let pgResult = kill(-pid, sig)
-    if pgResult != 0 && errno != ESRCH {
+    if kill(-pid, sig) != 0 {
       _ = kill(pid, sig)
     }
   }

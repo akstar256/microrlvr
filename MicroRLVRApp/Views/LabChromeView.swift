@@ -43,7 +43,7 @@ struct LabChromeView: View {
   @State private var memoryMonitor = MachMemoryMonitor()
   @State private var sessionStore = RLVRSessionStore()
   @State private var orchestrator: RLVRProcessOrchestrator?
-  @State private var selectedSection: WorkspaceSection? = .environment
+  @State private var selectedSection: WorkspaceSection = .environment
   @State private var columnVisibility: NavigationSplitViewVisibility = .all
   @State private var isInspectorPresented = true
   @State private var probeReport: PythonEnvironmentReport?
@@ -51,10 +51,6 @@ struct LabChromeView: View {
   @State private var metalSummary = MetalCapabilities.probe()
   @State private var recoverySheetContext: RecoverySheetContext?
   @State private var lastDismissedPressureLevel: MemorySnapshot.PressureLevel = .nominal
-
-  private var activeSection: WorkspaceSection {
-    selectedSection ?? .environment
-  }
 
   var body: some View {
     NavigationSplitView(columnVisibility: $columnVisibility) {
@@ -67,7 +63,7 @@ struct LabChromeView: View {
       .navigationSplitViewColumnWidth(min: 204, ideal: 228, max: 272)
     } detail: {
       Group {
-        switch activeSection {
+        switch selectedSection {
         case .environment:
           OnboardingProbeView(
             report: probeReport,
@@ -120,7 +116,6 @@ struct LabChromeView: View {
           )
         }
       }
-      .animation(DesignTokens.Motion.crispSpring, value: activeSection)
       .safeAreaInset(edge: .bottom, spacing: 0) {
         MemoryStatusBarView(
           snapshot: memoryMonitor.latest,
@@ -143,7 +138,7 @@ struct LabChromeView: View {
       ToolbarItem(placement: .principal) {
         Picker("Workspace Mode", selection: $selectedSection) {
           ForEach(WorkspaceSection.allCases) { section in
-            Text(section.title).tag(Optional(section))
+            Text(section.title).tag(section)
           }
         }
         .pickerStyle(.segmented)
@@ -288,9 +283,7 @@ struct LabChromeView: View {
     }
     .onReceive(NotificationCenter.default.publisher(for: .microRLVRSelectMode)) { note in
       if let mode = note.object as? WorkspaceSection {
-        withAnimation(DesignTokens.Motion.crispSpring) {
-          selectedSection = mode
-        }
+        selectedSection = mode
       }
     }
     .onReceive(NotificationCenter.default.publisher(for: .microRLVRExportReport)) { _ in
@@ -347,9 +340,7 @@ struct LabChromeView: View {
         datasetPath: document.recipe.datasetPath,
         outputDir: outputDir
       )
-      withAnimation(DesignTokens.Motion.crispSpring) {
-        selectedSection = .rolloutField
-      }
+      selectedSection = .rolloutField
     } catch {
       recoverySheetContext = RecoverySheetContext(
         isOOM: false,
@@ -501,7 +492,7 @@ private struct RecoverySheetView: View {
 }
 
 private struct LabSidebarView: View {
-  @Binding var selectedSection: WorkspaceSection?
+  @Binding var selectedSection: WorkspaceSection
   let report: PythonEnvironmentReport?
   let alertCount: Int
   let savedRunsCount: Int
@@ -514,20 +505,20 @@ private struct LabSidebarView: View {
     List(selection: $selectedSection) {
       Section("Workspace") {
         Label("Environment", systemImage: WorkspaceSection.environment.systemImage)
-          .tag(Optional(WorkspaceSection.environment))
+          .tag(WorkspaceSection.environment)
           .badge(issueCount)
       }
 
       Section("Microscope") {
         Label("Rollout Field", systemImage: WorkspaceSection.rolloutField.systemImage)
-          .tag(Optional(WorkspaceSection.rolloutField))
+          .tag(WorkspaceSection.rolloutField)
           .badge(alertCount)
         Label("Training Dynamics", systemImage: WorkspaceSection.trainingDynamics.systemImage)
-          .tag(Optional(WorkspaceSection.trainingDynamics))
+          .tag(WorkspaceSection.trainingDynamics)
         Label("Token Microscope", systemImage: WorkspaceSection.tokenMicroscope.systemImage)
-          .tag(Optional(WorkspaceSection.tokenMicroscope))
+          .tag(WorkspaceSection.tokenMicroscope)
         Label("Ablation Arena", systemImage: WorkspaceSection.ablationArena.systemImage)
-          .tag(Optional(WorkspaceSection.ablationArena))
+          .tag(WorkspaceSection.ablationArena)
           .badge(savedRunsCount)
       }
     }

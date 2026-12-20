@@ -58,8 +58,10 @@ struct TokenMicroscopeView: View {
           EmptyMicroscopeState(
             title: "No Rollout Selected",
             symbol: "text.alignleft",
-            description: "Run training or click any rollout bar in the Live Rollout Field to inspect per-token log-probabilities, entropy, and advantages.",
-            isLoading: store.runState == .starting,
+            description: store.runState.isActive
+              ? (store.stderrTail.last ?? "Training active — waiting for Step 0 rollouts to finish sampling…")
+              : "Run training or click any rollout bar in the Live Rollout Field to inspect per-token log-probabilities, entropy, and advantages.",
+            isLoading: store.runState.isActive,
             onStartTraining: onStartTraining
           )
         }

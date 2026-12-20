@@ -58,10 +58,10 @@ struct TrainingDynamicsView: View {
           EmptyMicroscopeState(
             title: "No Dynamics Telemetry",
             symbol: "chart.xyaxis.line",
-            description: store.runState == .starting
-              ? "Waiting for step 0 telemetry from the MLX engine…"
+            description: store.runState.isActive
+              ? (store.stderrTail.last ?? "Training active — waiting for Step 0 telemetry from the MLX engine…")
               : "Start a training run to inspect KL divergence, policy entropy, clip fraction, and response-length drift.",
-            isLoading: store.runState == .starting,
+            isLoading: store.runState.isActive,
             onStartTraining: onStartTraining
           )
         }
