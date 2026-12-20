@@ -4,6 +4,7 @@ public struct RolloutSnapshot: Codable, Equatable, Identifiable, Sendable {
   public let id: String
   public let step: Int
   public let promptID: String
+  public let prompt: String?
   public let domain: VerifierDomain
   public let completion: String
   public let reward: Double
@@ -23,6 +24,7 @@ public struct RolloutSnapshot: Codable, Equatable, Identifiable, Sendable {
     id: String,
     step: Int,
     promptID: String,
+    prompt: String? = nil,
     domain: VerifierDomain,
     completion: String,
     reward: Double,
@@ -41,6 +43,7 @@ public struct RolloutSnapshot: Codable, Equatable, Identifiable, Sendable {
     self.id = id
     self.step = step
     self.promptID = promptID
+    self.prompt = prompt
     self.domain = domain
     self.completion = completion
     self.reward = reward

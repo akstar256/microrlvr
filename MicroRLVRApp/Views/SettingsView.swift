@@ -5,6 +5,7 @@ import SwiftUI
 struct SettingsView: View {
   @AppStorage(ProbeSettings.pythonPathKey) private var pythonPath = ProbeSettings.defaultPythonPath
   @AppStorage(ProbeSettings.starterModelIDKey) private var starterModelID = ProbeSettings.defaultStarterModelID
+  @AppStorage(ProbeSettings.engineSrcPathKey) private var engineSrcPath = ""
 
   var body: some View {
     Form {
@@ -31,6 +32,29 @@ struct SettingsView: View {
           .foregroundStyle(DesignTokens.Colors.textTertiary)
       }
 
+      Section("Engine Source Override") {
+        LabeledContent("rlvr_engine/src") {
+          TextField("Auto-detected", text: $engineSrcPath)
+            .font(DesignTokens.Typography.monoBody)
+            .textFieldStyle(.roundedBorder)
+            .labelsHidden()
+        }
+
+        HStack(spacing: DesignTokens.Spacing.sm) {
+          Button("Choose Folder…", systemImage: "folder") {
+            chooseEngineSrc()
+          }
+          Button("Use Auto-Detect", systemImage: "arrow.counterclockwise") {
+            engineSrcPath = ""
+          }
+          .disabled(engineSrcPath.isEmpty)
+        }
+
+        Text("Leave blank to auto-detect rlvr_engine/src from the app bundle or project workspace.")
+          .font(DesignTokens.Typography.caption)
+          .foregroundStyle(DesignTokens.Colors.textTertiary)
+      }
+
       Section("Starter Model") {
         LabeledContent("Default Model ID") {
           TextField("Hugging Face model ID", text: $starterModelID)
@@ -47,7 +71,7 @@ struct SettingsView: View {
     .formStyle(.grouped)
     .scrollContentBackground(.hidden)
     .background(DesignTokens.Colors.instrumentSurface)
-    .frame(width: 520)
+    .frame(width: 540)
     .padding(.vertical, DesignTokens.Spacing.sm)
     .preferredColorScheme(.dark)
   }
@@ -65,6 +89,17 @@ struct SettingsView: View {
     }
     if panel.runModal() == .OK, let url = panel.url {
       pythonPath = url.path()
+    }
+  }
+
+  private func chooseEngineSrc() {
+    let panel = NSOpenPanel()
+    panel.title = "Select rlvr_engine/src Folder"
+    panel.canChooseFiles = false
+    panel.canChooseDirectories = true
+    panel.allowsMultipleSelection = false
+    if panel.runModal() == .OK, let url = panel.url {
+      engineSrcPath = url.path()
     }
   }
 }

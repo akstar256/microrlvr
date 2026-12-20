@@ -3,37 +3,41 @@ import MicroRLVRCore
 import MicroRLVRMetal
 import SwiftUI
 
-enum WorkspaceSection: String, CaseIterable, Identifiable {
+public enum WorkspaceSection: String, CaseIterable, Identifiable, Sendable {
   case environment
+  case rolloutField
+  case trainingDynamics
+  case tokenMicroscope
 
-  var id: String { rawValue }
+  public var id: String { rawValue }
 
-  var title: String {
+  public var title: String {
     switch self {
     case .environment: "Environment"
+    case .rolloutField: "Rollouts"
+    case .trainingDynamics: "Dynamics"
+    case .tokenMicroscope: "Tokens"
     }
   }
 
-  var systemImage: String {
+  public var sidebarTitle: String {
+    switch self {
+    case .environment: "Environment"
+    case .rolloutField: "Rollout Field"
+    case .trainingDynamics: "Training Dynamics"
+    case .tokenMicroscope: "Token Microscope"
+    }
+  }
+
+  public var systemImage: String {
     switch self {
     case .environment: "cpu"
+    case .rolloutField: "waveform.path.ecg"
+    case .trainingDynamics: "chart.xyaxis.line"
+    case .tokenMicroscope: "text.alignleft"
     }
   }
 }
-
-private struct UpcomingSectionItem: Identifiable {
-  let id: String
-  let title: String
-  let systemImage: String
-  let milestone: String
-}
-
-private let upcomingSections: [UpcomingSectionItem] = [
-  UpcomingSectionItem(id: "field", title: "Rollout Field", systemImage: "waveform.path.ecg", milestone: "Phase 4"),
-  UpcomingSectionItem(id: "dynamics", title: "Training Dynamics", systemImage: "chart.xyaxis.line", milestone: "Phase 4"),
-  UpcomingSectionItem(id: "tokens", title: "Token Microscope", systemImage: "text.alignleft", milestone: "Phase 4"),
-  UpcomingSectionItem(id: "arena", title: "Ablation Arena", systemImage: "square.split.2x1", milestone: "Phase 5"),
-]
 
 struct LabChromeView: View {
   @Bindable var document: MicroRLVRExperimentDocument
@@ -41,32 +45,78 @@ struct LabChromeView: View {
   @AppStorage(ProbeSettings.pythonPathKey) private var configuredPythonPath = ProbeSettings.defaultPythonPath
   @AppStorage(ProbeSettings.starterModelIDKey) private var configuredStarterModelID = ProbeSettings.defaultStarterModelID
 
+  @Namespace private var rolloutTransition
   @State private var memoryMonitor = MachMemoryMonitor()
+  @State private var sessionStore = RLVRSessionStore()
+  @State private var orchestrator: RLVRProcessOrchestrator?
   @State private var selectedSection: WorkspaceSection? = .environment
   @State private var columnVisibility: NavigationSplitViewVisibility = .all
   @State private var isInspectorPresented = true
   @State private var probeReport: PythonEnvironmentReport?
   @State private var isProbing = false
   @State private var metalSummary = MetalCapabilities.probe()
+  @State private var launchErrorMessage: String?
+
+  private var activeSection: WorkspaceSection {
+    selectedSection ?? .environment
+  }
 
   var body: some View {
     NavigationSplitView(columnVisibility: $columnVisibility) {
       LabSidebarView(
         selectedSection: $selectedSection,
-        report: probeReport
-      )
-      .navigationSplitViewColumnWidth(min: 200, ideal: 224, max: 268)
-    } detail: {
-      OnboardingProbeView(
         report: probeReport,
-        isProbing: isProbing,
-        metalMaxBufferBytes: metalSummary.maxBufferLengthBytes,
-        onRunProbe: {
-          Task { await runProbe() }
-        },
-        onChoosePython: choosePythonInterpreter,
-        onResetPython: resetPythonInterpreter
+        alertCount: sessionStore.alerts.count
       )
+      .navigationSplitViewColumnWidth(min: 204, ideal: 228, max: 272)
+    } detail: {
+      Group {
+        switch activeSection {
+        case .environment:
+          OnboardingProbeView(
+            report: probeReport,
+            isProbing: isProbing,
+            metalMaxBufferBytes: metalSummary.maxBufferLengthBytes,
+            onRunProbe: {
+              Task { await runProbe() }
+            },
+            onChoosePython: choosePythonInterpreter,
+            onResetPython: resetPythonInterpreter
+          )
+        case .rolloutField:
+          RolloutFieldView(
+            store: sessionStore,
+            maxCompletionTokens: document.recipe.maxCompletionTokens,
+            namespace: rolloutTransition,
+            onInspectRollout: { sample in
+              withAnimation(DesignTokens.Motion.crispSpring) {
+                sessionStore.selectedRolloutID = sample.id
+                selectedSection = .tokenMicroscope
+              }
+            },
+            onStartTraining: {
+              Task { await startTraining() }
+            }
+          )
+        case .trainingDynamics:
+          TrainingDynamicsView(
+            store: sessionStore,
+            klCeiling: max(0.08, document.recipe.klCoefficient * 3.0),
+            onStartTraining: {
+              Task { await startTraining() }
+            }
+          )
+        case .tokenMicroscope:
+          TokenMicroscopeView(
+            store: sessionStore,
+            namespace: rolloutTransition,
+            onStartTraining: {
+              Task { await startTraining() }
+            }
+          )
+        }
+      }
+      .animation(DesignTokens.Motion.crispSpring, value: activeSection)
       .safeAreaInset(edge: .bottom, spacing: 0) {
         MemoryStatusBarView(
           snapshot: memoryMonitor.latest,
@@ -74,13 +124,17 @@ struct LabChromeView: View {
         )
       }
       .inspector(isPresented: $isInspectorPresented) {
-        RecipeInspectorView(document: document)
-          .inspectorColumnWidth(min: 260, ideal: 280, max: 300)
+        RecipeInspectorView(
+          document: document,
+          cachedModels: probeReport?.cachedModels ?? [],
+          isLocked: sessionStore.runState.isActive
+        )
+        .inspectorColumnWidth(min: 260, ideal: 280, max: 300)
       }
     }
     .navigationSplitViewStyle(.balanced)
     .navigationTitle(document.manifest.name)
-    .navigationSubtitle(document.recipe.modelID)
+    .navigationSubtitle("\(document.recipe.modelID) · \(sessionStore.runState.label)")
     .toolbar {
       ToolbarItem(placement: .principal) {
         Picker("Workspace Mode", selection: $selectedSection) {
@@ -94,6 +148,29 @@ struct LabChromeView: View {
       }
 
       ToolbarItemGroup(placement: .primaryAction) {
+        if sessionStore.runState.isActive {
+          Button(
+            sessionStore.runState == .paused ? "Resume" : "Pause",
+            systemImage: sessionStore.runState == .paused ? "play.fill" : "pause.fill"
+          ) {
+            Task { await togglePause() }
+          }
+          .help(sessionStore.runState == .paused ? "Resume training" : "Pause training")
+          .accessibilityLabel(sessionStore.runState == .paused ? "Resume training" : "Pause training")
+
+          Button("Stop", systemImage: "stop.fill") {
+            Task { await stopTraining() }
+          }
+          .help("Stop training and save checkpoint")
+          .accessibilityLabel("Stop training and save checkpoint")
+        } else {
+          Button("Start", systemImage: "play.fill") {
+            Task { await startTraining() }
+          }
+          .help("Start MLX RLVR training run")
+          .accessibilityLabel("Start MLX RLVR training run")
+        }
+
         Button("Re-Probe", systemImage: "arrow.clockwise") {
           Task { await runProbe() }
         }
@@ -108,9 +185,21 @@ struct LabChromeView: View {
         .accessibilityLabel("Show or hide recipe inspector")
       }
     }
-    .frame(minWidth: 1020, minHeight: 640)
+    .alert("Unable to Start Training", isPresented: Binding(
+      get: { launchErrorMessage != nil },
+      set: { if !$0 { launchErrorMessage = nil } }
+    )) {
+      Button("OK", role: .cancel) { launchErrorMessage = nil }
+    } message: {
+      Text(launchErrorMessage ?? "")
+    }
+    .frame(minWidth: 1080, minHeight: 680)
     .preferredColorScheme(.dark)
     .task {
+      sessionStore.attach(document: document)
+      if orchestrator == nil {
+        orchestrator = RLVRProcessOrchestrator(sessionStore: sessionStore)
+      }
       memoryMonitor.startPolling()
       await runProbe()
     }
@@ -122,7 +211,7 @@ struct LabChromeView: View {
     }
     .onChange(of: configuredStarterModelID) { _, newModelID in
       let oldModelID = document.recipe.modelID
-      if oldModelID != newModelID && document.telemetry.isEmpty {
+      if oldModelID != newModelID && document.telemetry.isEmpty && !sessionStore.runState.isActive {
         document.recipe.modelID = newModelID
       }
       Task { await runProbe() }
@@ -133,14 +222,33 @@ struct LabChromeView: View {
         target.manifest.name = oldValue
       }
     }
-    .onChange(of: document.recipe.algorithm) { oldValue, newValue in
+    .onChange(of: document.recipe) { oldValue, newValue in
       guard oldValue != newValue else { return }
       undoManager?.registerUndo(withTarget: document) { target in
-        target.recipe.algorithm = oldValue
+        target.recipe = oldValue
       }
     }
     .onReceive(NotificationCenter.default.publisher(for: .microRLVRRunProbe)) { _ in
       Task { await runProbe() }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .microRLVRToggleTraining)) { _ in
+      Task {
+        if sessionStore.runState.isActive {
+          await stopTraining()
+        } else {
+          await startTraining()
+        }
+      }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .microRLVRTogglePause)) { _ in
+      Task { await togglePause() }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .microRLVRSelectMode)) { note in
+      if let mode = note.object as? WorkspaceSection {
+        withAnimation(DesignTokens.Motion.crispSpring) {
+          selectedSection = mode
+        }
+      }
     }
   }
 
@@ -158,6 +266,53 @@ struct LabChromeView: View {
       isProbing = false
     }
     memoryMonitor.refresh()
+  }
+
+  private func startTraining() async {
+    if orchestrator == nil {
+      orchestrator = RLVRProcessOrchestrator(sessionStore: sessionStore)
+    }
+    guard let orchestrator else { return }
+    guard let engineSrc = ProbeSettings.resolveEngineSrcPath() else {
+      launchErrorMessage = "Could not locate rlvr_engine/src. Configure it under Settings → Engine Source Override."
+      return
+    }
+    guard FileManager.default.isExecutableFile(atPath: configuredPythonPath) else {
+      launchErrorMessage = "Python interpreter not found at \(configuredPythonPath)."
+      return
+    }
+
+    let outputDir = FileManager.default.temporaryDirectory
+      .appending(path: "microrlvr-runs/\(document.manifest.experimentID.uuidString)")
+    do {
+      try await orchestrator.start(
+        recipe: document.recipe,
+        documentURL: nil,
+        pythonPath: configuredPythonPath,
+        engineSrcPath: engineSrc,
+        datasetPath: document.recipe.datasetPath,
+        outputDir: outputDir
+      )
+      withAnimation(DesignTokens.Motion.crispSpring) {
+        selectedSection = .rolloutField
+      }
+    } catch {
+      launchErrorMessage = error.localizedDescription
+    }
+  }
+
+  private func togglePause() async {
+    guard let orchestrator else { return }
+    if sessionStore.runState == .paused {
+      await orchestrator.resume()
+    } else if sessionStore.runState == .running {
+      await orchestrator.pause()
+    }
+  }
+
+  private func stopTraining() async {
+    guard let orchestrator else { return }
+    await orchestrator.stop(gracePeriod: .seconds(3))
   }
 
   private func choosePythonInterpreter() {
@@ -184,6 +339,7 @@ struct LabChromeView: View {
 private struct LabSidebarView: View {
   @Binding var selectedSection: WorkspaceSection?
   let report: PythonEnvironmentReport?
+  let alertCount: Int
 
   private var issueCount: Int {
     report?.issues.count ?? 0
@@ -192,119 +348,41 @@ private struct LabSidebarView: View {
   var body: some View {
     List(selection: $selectedSection) {
       Section("Workspace") {
-        ForEach(WorkspaceSection.allCases) { section in
-          Label(section.title, systemImage: section.systemImage)
-            .tag(Optional(section))
-            .badge(issueCount)
-        }
+        Label("Environment", systemImage: WorkspaceSection.environment.systemImage)
+          .tag(Optional(WorkspaceSection.environment))
+          .badge(issueCount)
       }
 
       Section("Microscope") {
-        ForEach(upcomingSections) { item in
-          Label {
-            HStack {
-              Text(item.title)
-              Spacer()
-              Text(item.milestone)
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-            }
-          } icon: {
-            Image(systemName: item.systemImage)
+        Label("Rollout Field", systemImage: WorkspaceSection.rolloutField.systemImage)
+          .tag(Optional(WorkspaceSection.rolloutField))
+          .badge(alertCount)
+        Label("Training Dynamics", systemImage: WorkspaceSection.trainingDynamics.systemImage)
+          .tag(Optional(WorkspaceSection.trainingDynamics))
+        Label("Token Microscope", systemImage: WorkspaceSection.tokenMicroscope.systemImage)
+          .tag(Optional(WorkspaceSection.tokenMicroscope))
+        Label {
+          HStack {
+            Text("Ablation Arena")
+            Spacer()
+            Text("Phase 5")
+              .font(.caption2)
+              .foregroundStyle(.tertiary)
           }
-          .foregroundStyle(.secondary)
-          .disabled(true)
+        } icon: {
+          Image(systemName: "square.split.2x1")
         }
+        .foregroundStyle(.secondary)
+        .disabled(true)
       }
     }
     .listStyle(.sidebar)
   }
 }
 
-private struct RecipeInspectorView: View {
-  @Bindable var document: MicroRLVRExperimentDocument
-
-  var body: some View {
-    Form {
-      Section("Experiment") {
-        TextField("Name", text: $document.manifest.name)
-        LabeledContent("Package") {
-          Text(".microrlvr")
-            .font(DesignTokens.Typography.monoBody)
-            .foregroundStyle(DesignTokens.Colors.textSecondary)
-        }
-        LabeledContent("Schema") {
-          Text("v\(document.manifest.schemaVersion)")
-            .font(DesignTokens.Typography.monoBody)
-            .monoNumeric()
-            .foregroundStyle(DesignTokens.Colors.textSecondary)
-        }
-      }
-
-      Section("Recipe") {
-        Picker("Algorithm", selection: $document.recipe.algorithm) {
-          ForEach(AlgorithmVariant.allCases) { variant in
-            Text(variant.displayName).tag(variant)
-          }
-        }
-        .pickerStyle(.menu)
-
-        LabeledContent("Base Model") {
-          Text(document.recipe.modelID)
-            .font(DesignTokens.Typography.monoLabel)
-            .foregroundStyle(DesignTokens.Colors.textPrimary)
-            .lineLimit(1)
-            .truncationMode(.middle)
-            .help(document.recipe.modelID)
-        }
-
-        LabeledContent("Group Size") {
-          Text("\(document.recipe.groupSize)")
-            .font(DesignTokens.Typography.monoBody)
-            .monoNumeric()
-        }
-
-        LabeledContent("Max Length") {
-          Text("\(document.recipe.maxCompletionTokens) tok")
-            .font(DesignTokens.Typography.monoBody)
-            .monoNumeric()
-        }
-
-        LabeledContent("Learning Rate") {
-          Text(String(format: "%.1e", document.recipe.learningRate))
-            .font(DesignTokens.Typography.monoBody)
-            .monoNumeric()
-        }
-
-        LabeledContent("KL Beta") {
-          Text(String(format: "%.3f", document.recipe.klCoefficient))
-            .font(DesignTokens.Typography.monoBody)
-            .monoNumeric()
-        }
-
-        LabeledContent("LoRA Rank") {
-          Text("r=\(document.recipe.loraRank) · a=\(Int(document.recipe.loraAlpha))")
-            .font(DesignTokens.Typography.monoBody)
-            .monoNumeric()
-        }
-      }
-
-      Section("Verifier Domains") {
-        ForEach(document.recipe.verifierOrder) { domain in
-          LabeledContent {
-            Text("Phase 1")
-              .font(DesignTokens.Typography.caption)
-              .foregroundStyle(DesignTokens.Colors.textTertiary)
-          } label: {
-            Label(domain.displayName, systemImage: domain.systemImage)
-          }
-        }
-      }
-    }
-    .formStyle(.grouped)
-  }
-}
-
 public extension Notification.Name {
   static let microRLVRRunProbe = Notification.Name("microrlvr.runProbe")
+  static let microRLVRToggleTraining = Notification.Name("microrlvr.toggleTraining")
+  static let microRLVRTogglePause = Notification.Name("microrlvr.togglePause")
+  static let microRLVRSelectMode = Notification.Name("microrlvr.selectMode")
 }

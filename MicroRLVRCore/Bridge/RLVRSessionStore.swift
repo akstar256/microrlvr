@@ -17,6 +17,19 @@ public enum RLVRRunState: Equatable, Sendable {
     case .idle, .completed, .stopped, .failed: false
     }
   }
+
+  public var label: String {
+    switch self {
+    case .idle: "Idle"
+    case .starting: "Starting"
+    case .running: "Running"
+    case .paused: "Paused"
+    case .stopping: "Stopping"
+    case .completed: "Completed"
+    case .stopped: "Stopped"
+    case .failed: "Failed"
+    }
+  }
 }
 
 @MainActor
@@ -30,12 +43,39 @@ public final class RLVRSessionStore {
   public private(set) var lastCheckpointPath: String?
   public private(set) var droppedLineCount: Int = 0
   public private(set) var stderrTail: [String] = []
+  public var inspectedStep: Int?
+  public var selectedRolloutID: String?
 
   private weak var document: MicroRLVRExperimentDocument?
   private let analyzer: FailureModeAnalyzer
+  private var rolloutsByStep: [Int: [RolloutSnapshot]] = [:]
 
   public init(analyzer: FailureModeAnalyzer = FailureModeAnalyzer()) {
     self.analyzer = analyzer
+  }
+
+  public var latestStepTelemetry: StepTelemetry? {
+    telemetry.last
+  }
+
+  public var displayedStep: Int? {
+    if let inspectedStep, telemetry.contains(where: { $0.step == inspectedStep }) {
+      return inspectedStep
+    }
+    return telemetry.last?.step
+  }
+
+  public func rollouts(forStep step: Int?) -> [RolloutSnapshot] {
+    guard let step else { return [] }
+    return rolloutsByStep[step] ?? []
+  }
+
+  public func selectedRollout() -> RolloutSnapshot? {
+    if let id = selectedRolloutID,
+       let found = rollouts.first(where: { $0.id == id }) {
+      return found
+    }
+    return rollouts(forStep: displayedStep).first ?? rollouts.last
   }
 
   public func attach(document: MicroRLVRExperimentDocument) {
@@ -43,16 +83,23 @@ public final class RLVRSessionStore {
     self.telemetry = document.telemetry
     self.rollouts = document.rollouts
     self.alerts = document.alerts
+    rebuildIndex()
+    if selectedRolloutID == nil {
+      selectedRolloutID = rollouts.last?.id
+    }
   }
 
   public func resetForNewRun() {
     telemetry = []
     rollouts = []
+    rolloutsByStep = [:]
     alerts = []
     lastCheckpointPath = nil
     droppedLineCount = 0
     stderrTail = []
     activeRunID = nil
+    inspectedStep = nil
+    selectedRolloutID = nil
     runState = .starting
     syncDocument()
   }
@@ -82,6 +129,10 @@ public final class RLVRSessionStore {
       case .step(let stepTelemetry, let stepRollouts):
         telemetry.append(stepTelemetry)
         rollouts.append(contentsOf: stepRollouts)
+        rolloutsByStep[stepTelemetry.step, default: []].append(contentsOf: stepRollouts)
+        if selectedRolloutID == nil {
+          selectedRolloutID = stepRollouts.first?.id
+        }
         sawNewTelemetry = true
         if runState == .starting {
           runState = .running
@@ -121,6 +172,10 @@ public final class RLVRSessionStore {
 
   public func setRunState(_ state: RLVRRunState) {
     runState = state
+  }
+
+  private func rebuildIndex() {
+    rolloutsByStep = Dictionary(grouping: rollouts, by: \.step)
   }
 
   private func mergeAlerts(_ fresh: [DiagnosticAlert]) {

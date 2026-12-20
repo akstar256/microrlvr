@@ -18,9 +18,43 @@ struct AppDefinition: App {
         )
       )
     }
-    .defaultSize(width: 1320, height: 820)
+    .defaultSize(width: 1360, height: 860)
     .windowToolbarStyle(.unified)
     .commands {
+      CommandMenu("Training") {
+        Button("Start / Stop Training") {
+          NotificationCenter.default.post(name: .microRLVRToggleTraining, object: nil)
+        }
+        .keyboardShortcut("r", modifiers: .command)
+
+        Button("Pause / Resume Training") {
+          NotificationCenter.default.post(name: .microRLVRTogglePause, object: nil)
+        }
+        .keyboardShortcut("p", modifiers: [.command, .option])
+
+        Divider()
+
+        Button("Environment") {
+          NotificationCenter.default.post(name: .microRLVRSelectMode, object: WorkspaceSection.environment)
+        }
+        .keyboardShortcut("1", modifiers: .command)
+
+        Button("Rollout Field") {
+          NotificationCenter.default.post(name: .microRLVRSelectMode, object: WorkspaceSection.rolloutField)
+        }
+        .keyboardShortcut("2", modifiers: .command)
+
+        Button("Training Dynamics") {
+          NotificationCenter.default.post(name: .microRLVRSelectMode, object: WorkspaceSection.trainingDynamics)
+        }
+        .keyboardShortcut("3", modifiers: .command)
+
+        Button("Token Microscope") {
+          NotificationCenter.default.post(name: .microRLVRSelectMode, object: WorkspaceSection.tokenMicroscope)
+        }
+        .keyboardShortcut("4", modifiers: .command)
+      }
+
       CommandMenu("Environment") {
         Button("Re-Probe Environment") {
           NotificationCenter.default.post(name: .microRLVRRunProbe, object: nil)

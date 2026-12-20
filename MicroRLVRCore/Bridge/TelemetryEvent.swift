@@ -136,6 +136,7 @@ public enum TelemetryNDJSONParser {
               id: sample.id,
               step: step,
               promptID: group.prompt_id,
+              prompt: group.prompt,
               domain: domain,
               completion: sample.completion,
               reward: sample.reward,
