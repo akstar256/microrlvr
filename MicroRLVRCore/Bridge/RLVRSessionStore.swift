@@ -176,7 +176,8 @@ public final class RLVRSessionStore {
       let computed = analyzer.analyze(
         telemetry: telemetry,
         rollouts: rollouts,
-        algorithm: document?.recipe.algorithm ?? .grpo
+        algorithm: document?.recipe.algorithm ?? .grpo,
+        dynamicSampling: document?.recipe.dynamicSampling ?? false
       )
       mergeAlerts(computed)
     }

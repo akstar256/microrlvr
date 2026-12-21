@@ -90,9 +90,10 @@ fragment float4 rlvr_field_fragment(
     return float4(color, 1.0);
   }
 
-  float rowGap = 10.0;
+  float rowGap = count > 12 ? 3.0 : 10.0;
+  float minRowH = count > 12 ? 4.0 : 18.0;
   float totalGaps = rowGap * float(max(0, count - 1));
-  float rowH = clamp((innerH - totalGaps) / float(count), 18.0, 56.0);
+  float rowH = clamp((innerH - totalGaps) / float(count), minRowH, 56.0);
   float totalH = rowH * float(count) + totalGaps;
   float startY = padY + (innerH - totalH) * 0.5;
 
@@ -117,8 +118,9 @@ fragment float4 rlvr_field_fragment(
   bool isSelected = (abs(u.selectedIndex - float(rowIdx)) < 0.25);
 
   // Full row track well
+  float trackCorner = min(7.0, rowH * 0.4);
   float2 trackCenter = float2(innerW * 0.5, rowH * 0.5);
-  float dTrack = sdRoundRect(float2(localX, rowY) - trackCenter, float2(innerW * 0.5, rowH * 0.5), 7.0);
+  float dTrack = sdRoundRect(float2(localX, rowY) - trackCenter, float2(innerW * 0.5, rowH * 0.5), trackCorner);
   float trackMask = 1.0 - smoothstep(-0.75, 0.75, dTrack);
   float3 trackBase = isSelected ? float3(0.18, 0.19, 0.21) : (isHovered ? float3(0.135, 0.145, 0.165) : kSurface);
   color = mix(color, trackBase, trackMask);

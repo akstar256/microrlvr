@@ -24,6 +24,7 @@ public actor RLVRProcessOrchestrator {
   private var activePID: pid_t?
   private var activeStdoutPipe: Pipe?
   private var activeStderrPipe: Pipe?
+  private var activeRecipeFileURL: URL?
   private var activeStdoutContinuation: AsyncStream<Data>.Continuation?
   private var activeStderrContinuation: AsyncStream<Data>.Continuation?
   private var stdoutTask: Task<Void, Never>?
@@ -56,12 +57,13 @@ public actor RLVRProcessOrchestrator {
     }
 
     let fm = FileManager.default
-    let configDir = documentURL?.deletingLastPathComponent() ?? fm.temporaryDirectory
-    let recipeURL = configDir.appending(path: "microrlvr-recipe-\(UUID().uuidString).json")
+    let workingDir = documentURL?.deletingLastPathComponent() ?? fm.temporaryDirectory
+    let recipeURL = fm.temporaryDirectory.appending(path: "microrlvr-recipe-\(UUID().uuidString).json")
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
     let recipeData = try encoder.encode(recipe)
     try recipeData.write(to: recipeURL, options: .atomic)
+    activeRecipeFileURL = recipeURL
 
     var args = ["-u", "-m", "rlvr_engine.cli", "train", "--config", recipeURL.path(percentEncoded: false)]
     if let datasetPath {
@@ -84,12 +86,17 @@ public actor RLVRProcessOrchestrator {
       }
     }
 
-    try await start(
-      executableURL: URL(filePath: pythonPath),
-      arguments: args,
-      environment: env,
-      workingDirectoryURL: configDir
-    )
+    do {
+      try await start(
+        executableURL: URL(filePath: pythonPath),
+        arguments: args,
+        environment: env,
+        workingDirectoryURL: workingDir
+      )
+    } catch {
+      cleanupRecipeFile()
+      throw error
+    }
   }
 
   public func start(
@@ -160,6 +167,7 @@ public actor RLVRProcessOrchestrator {
       stderrPipe.fileHandleForReading.readabilityHandler = nil
       stdoutCont.finish()
       stderrCont.finish()
+      cleanupRecipeFile()
       await sessionStore.setRunState(.failed(error.localizedDescription))
       throw OrchestratorError.launchFailed(error.localizedDescription)
     }
@@ -258,11 +266,18 @@ public actor RLVRProcessOrchestrator {
     lastExitStatus = status
     process = nil
     activePID = nil
+    cleanupRecipeFile()
     let waiters = exitWaiters
     exitWaiters.removeAll()
     for waiter in waiters {
       waiter.resume(returning: status)
     }
+  }
+
+  private func cleanupRecipeFile() {
+    guard let url = activeRecipeFileURL else { return }
+    activeRecipeFileURL = nil
+    try? FileManager.default.removeItem(at: url)
   }
 
   private func drainStreamTasks() async {

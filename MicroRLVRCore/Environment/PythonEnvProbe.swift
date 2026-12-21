@@ -364,7 +364,7 @@ public struct PythonEnvProbe: Sendable {
             id: "models-missing",
             severity: .warning,
             title: "No cached Hugging Face models",
-            detail: "Checked \(huggingFaceHubURL.path(percentEncoded: false)). Download \(starterModelID) before running Phase 2+."
+            detail: "Checked \(huggingFaceHubURL.path(percentEncoded: false)). Download \(starterModelID) before starting training."
           )
         )
       } else if !cachedModels.contains(where: \.isStarterDefault) {

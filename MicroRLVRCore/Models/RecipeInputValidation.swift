@@ -90,6 +90,26 @@ public enum RecipeInputValidation {
     return min(klCoefficientRange.upperBound, max(klCoefficientRange.lowerBound, value))
   }
 
+  public static func parseKLCoefficient(_ raw: String) -> Double? {
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+      .replacingOccurrences(of: ",", with: "")
+    guard !trimmed.isEmpty, let parsed = Double(trimmed), parsed.isFinite else {
+      return nil
+    }
+    return parsed
+  }
+
+  public static func parseAndClampKLCoefficient(_ raw: String, fallback: Double) -> Double {
+    guard let parsed = parseKLCoefficient(raw) else {
+      return clampKLCoefficient(fallback)
+    }
+    return clampKLCoefficient(parsed)
+  }
+
+  public static func formatKLCoefficient(_ value: Double) -> String {
+    String(format: "%.3f", clampKLCoefficient(value))
+  }
+
   public static func tokenBudget(groupSize: Int, maxTokens: Int) -> Int {
     max(0, groupSize) * max(0, maxTokens)
   }

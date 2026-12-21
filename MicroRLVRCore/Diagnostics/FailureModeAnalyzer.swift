@@ -59,7 +59,8 @@ public struct FailureModeAnalyzer: Sendable {
   public func analyze(
     telemetry: [StepTelemetry],
     rollouts: [RolloutSnapshot],
-    algorithm: AlgorithmVariant = .grpo
+    algorithm: AlgorithmVariant = .grpo,
+    dynamicSampling: Bool = false
   ) -> [DiagnosticAlert] {
     var alerts: [DiagnosticAlert] = []
     if let entropyAlert = detectEntropyCollapse(telemetry) {
@@ -68,7 +69,7 @@ public struct FailureModeAnalyzer: Sendable {
     if let lengthAlert = detectLengthBias(telemetry, algorithm: algorithm) {
       alerts.append(lengthAlert)
     }
-    if let starvationAlert = detectZeroAdvantageStarvation(telemetry) {
+    if let starvationAlert = detectZeroAdvantageStarvation(telemetry, dynamicSampling: dynamicSampling) {
       alerts.append(starvationAlert)
     }
     if let hackingAlert = detectRewardHacking(telemetry: telemetry, rollouts: rollouts) {
@@ -147,11 +148,15 @@ public struct FailureModeAnalyzer: Sendable {
     )
   }
 
-  private func detectZeroAdvantageStarvation(_ telemetry: [StepTelemetry]) -> DiagnosticAlert? {
+  private func detectZeroAdvantageStarvation(
+    _ telemetry: [StepTelemetry],
+    dynamicSampling: Bool
+  ) -> DiagnosticAlert? {
     guard let latest = telemetry.last else { return nil }
     var streak = 0
     for item in telemetry.reversed() {
-      if item.zeroAdvantageSkipped > 0 {
+      let endedZeroVariance = item.passRate <= 0.0001 || item.passRate >= 0.9999
+      if endedZeroVariance {
         streak += 1
       } else {
         break
@@ -160,12 +165,15 @@ public struct FailureModeAnalyzer: Sendable {
     guard streak >= thresholds.zeroAdvantageConsecutiveSteps else { return nil }
 
     let severity: DiagnosticAlert.Severity = streak >= (thresholds.zeroAdvantageConsecutiveSteps * 2) ? .critical : .warning
+    let advice = dynamicSampling
+      ? "Consider raising Group Size (G) or adjusting dataset difficulty/temperature to restore mixed reward groups."
+      : "Enable DAPO Dynamic Sampling to keep gradients informative."
     return DiagnosticAlert(
       kind: .zeroAdvantageStarvation,
       severity: severity,
       step: latest.step,
       title: "Zero-advantage group starvation",
-      detail: "\(streak) consecutive steps encountered zero-variance (0/G or G/G) groups. Enable DAPO Dynamic Sampling to keep gradients informative."
+      detail: "\(streak) consecutive steps ended in zero-variance (0/G or G/G) groups. \(advice)"
     )
   }
 

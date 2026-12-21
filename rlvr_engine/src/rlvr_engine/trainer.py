@@ -160,6 +160,26 @@ def disable_lora(model: nn.Module) -> Iterator[None]:
       module.scale = orig_scale
 
 
+def detect_model_layer_count(model: nn.Module) -> int:
+  """Safely inspect transformer block count across MLX model wrappers."""
+  direct_layers = getattr(model, "layers", None)
+  if direct_layers is not None:
+    return len(direct_layers)
+  inner = getattr(model, "model", None)
+  inner_layers = getattr(inner, "layers", None) if inner is not None else None
+  if inner_layers is not None:
+    return len(inner_layers)
+  return 0
+
+
+def effective_lora_layer_count(model: nn.Module, requested_layers: int) -> int:
+  """Clamp requested LoRA layer count to the loaded model's actual layer count."""
+  num_layers = detect_model_layer_count(model)
+  if num_layers > 0:
+    return max(1, min(requested_layers, num_layers))
+  return max(1, requested_layers)
+
+
 def apply_lora_adapters(model: nn.Module, config: TrainerConfig) -> dict[str, Any]:
   """Freeze base weights and inject trainable LoRA layers into the top transformer blocks."""
   model.freeze()
@@ -169,7 +189,8 @@ def apply_lora_adapters(model: nn.Module, config: TrainerConfig) -> dict[str, An
     "dropout": config.lora_dropout,
     "scale": lora_scale,
   }
-  linear_to_lora_layers(model, config.lora_num_layers, lora_cfg, use_dora=False)
+  effective_layers = effective_lora_layer_count(model, config.lora_num_layers)
+  linear_to_lora_layers(model, effective_layers, lora_cfg, use_dora=False)
   return lora_cfg
 
 
@@ -267,13 +288,14 @@ def save_lora_checkpoint(
   weights = dict(tree_flatten(model.trainable_parameters()))
   mx.save_safetensors(str(adapter_path), weights)
 
+  effective_layers = effective_lora_layer_count(model, config.lora_num_layers)
   metadata = {
     "model": config.model_id,
     "algorithm": config.algorithm,
     "domain": config.domain,
     "step": step,
     "saved_at": _utc_now_iso(),
-    "num_layers": config.lora_num_layers,
+    "num_layers": effective_layers,
     "fine_tune_type": "lora",
     "lora_parameters": lora_cfg,
   }
@@ -387,6 +409,8 @@ def _compute_objective(
       advantages,
       mask,
       clip_eps=config.clip_low,
+      clip_high=config.clip_high,
+      token_level_loss=config.token_level_loss,
       kl_beta=config.kl_coefficient,
     )
   if config.algorithm == "dr_grpo":
@@ -398,6 +422,8 @@ def _compute_objective(
       mask,
       max_length=config.max_completion_tokens,
       clip_eps=config.clip_low,
+      clip_high=config.clip_high,
+      token_level_loss=config.token_level_loss,
       kl_beta=config.kl_coefficient,
     )
   dapo_cfg = DAPOConfig(
@@ -594,7 +620,10 @@ class RLVRTrainer:
         input_ids, target_ids, mask = build_padded_batch(chosen_prompt_ids, chosen_comp_ids, pad_token_id)
         prompt_len = len(chosen_prompt_ids)
         rewards_arr = mx.array(chosen_rewards, dtype=mx.float32)
-        advantages_arr = _compute_advantages(rewards_arr, cfg)
+        if is_zero_variance_group(chosen_rewards):
+          advantages_arr = mx.zeros_like(rewards_arr)
+        else:
+          advantages_arr = _compute_advantages(rewards_arr, cfg)
         mx.eval(advantages_arr)
 
         # Reference logprobs via zero-copy LoRA scale toggle inside stop_gradient.

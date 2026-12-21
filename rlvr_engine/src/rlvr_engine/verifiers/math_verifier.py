@@ -141,7 +141,7 @@ def _replace_brace_command(text: str, commands: tuple[str, ...], arity: int, bui
 def normalize_latex(expr: str) -> str:
   s = expr.strip()
   s = s.replace("−", "-").replace("×", "*").replace("÷", "/").replace("π", "pi")
-  s = s.replace("$", "").replace("\\$", "")
+  s = s.replace("\\$", "").replace("$", "")
   s = s.replace("\\left", "").replace("\\right", "").replace("\\!", "")
   s = s.replace("\\,", "").replace("\\;", "").replace("\\:", "").replace("\\ ", " ")
   s = s.replace("\\cdot", "*").replace("\\times", "*").replace("\\div", "/")

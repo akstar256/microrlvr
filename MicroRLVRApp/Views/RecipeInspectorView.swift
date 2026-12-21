@@ -124,22 +124,9 @@ struct RecipeInspectorView: View {
           value: $document.recipe.learningRate
         )
 
-        LabeledContent("KL Beta") {
-          TextField("KL", value: $document.recipe.klCoefficient, format: .number.precision(.fractionLength(3)))
-            .textFieldStyle(.roundedBorder)
-            .labelsHidden()
-            .font(DesignTokens.Typography.monoBody)
-            .monoNumeric()
-            .frame(width: 72)
-            .multilineTextAlignment(.trailing)
-            .accessibilityLabel("KL coefficient beta")
-            .onChange(of: document.recipe.klCoefficient) { _, newValue in
-              let clamped = RecipeInputValidation.clampKLCoefficient(newValue)
-              if clamped != newValue {
-                document.recipe.klCoefficient = clamped
-              }
-            }
-        }
+        EditableKLBetaRow(
+          value: $document.recipe.klCoefficient
+        )
 
         EditableIntStepperRow(
           label: "LoRA Rank (r)",
@@ -527,5 +514,64 @@ private struct EditableLearningRateRow: View {
       value = clamped
     }
     text = RecipeInputValidation.formatLearningRate(clamped)
+  }
+}
+
+private struct EditableKLBetaRow: View {
+  @Binding var value: Double
+  @State private var text = ""
+  @FocusState private var isFocused: Bool
+
+  private var isInvalidDraft: Bool {
+    isFocused && !text.isEmpty && RecipeInputValidation.parseKLCoefficient(text) == nil
+  }
+
+  var body: some View {
+    LabeledContent("KL Beta") {
+      TextField("KL coefficient", text: $text)
+        .textFieldStyle(.roundedBorder)
+        .labelsHidden()
+        .font(DesignTokens.Typography.monoBody)
+        .monoNumeric()
+        .multilineTextAlignment(.trailing)
+        .frame(width: 72)
+        .focused($isFocused)
+        .overlay(alignment: .leading) {
+          if isInvalidDraft {
+            RoundedRectangle(cornerRadius: 1, style: .continuous)
+              .fill(DesignTokens.Colors.negativeCrimson)
+              .frame(width: 2)
+              .padding(.vertical, 3)
+          }
+        }
+        .help("Enter 0.000 to 1.000")
+        .accessibilityLabel("KL coefficient beta")
+        .onSubmit(commitText)
+        .onChange(of: isFocused) { _, focused in
+          if !focused {
+            commitText()
+          }
+        }
+    }
+    .onAppear {
+      text = RecipeInputValidation.formatKLCoefficient(value)
+    }
+    .onChange(of: value) { _, newValue in
+      let clamped = RecipeInputValidation.clampKLCoefficient(newValue)
+      if clamped != newValue {
+        value = clamped
+      }
+      if !isFocused {
+        text = RecipeInputValidation.formatKLCoefficient(clamped)
+      }
+    }
+  }
+
+  private func commitText() {
+    let clamped = RecipeInputValidation.parseAndClampKLCoefficient(text, fallback: value)
+    if clamped != value {
+      value = clamped
+    }
+    text = RecipeInputValidation.formatKLCoefficient(clamped)
   }
 }

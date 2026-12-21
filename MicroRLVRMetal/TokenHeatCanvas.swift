@@ -48,9 +48,9 @@ public struct TokenHeatCanvas: View {
 }
 
 @MainActor
-final class TokenHeatRenderer: NSObject, MetalRingRenderer {
+public final class TokenHeatRenderer: NSObject, MetalRingRenderer {
   private static let ringCount = 3
-  private static let maxTokens = 2048
+  public static let maxTokens = 4096
 
   private weak var targetView: MTKView?
   private let queue: (any MTLCommandQueue)?
@@ -61,7 +61,7 @@ final class TokenHeatRenderer: NSObject, MetalRingRenderer {
   private var viewportSize = CGSize(width: 600, height: 64)
 
   private var tokenScratch = [TokenHeatData](repeating: TokenHeatData(advantage: 0, entropy: 0, logprob: 0, isTransition: 0), count: maxTokens)
-  private var tokenCount = 0
+  public private(set) var tokenCount = 0
   private var maxEntropy: Float = 2.0
   private var maxAbsAdv: Float = 1.0
   private var hoveredIndex = -1
@@ -70,7 +70,7 @@ final class TokenHeatRenderer: NSObject, MetalRingRenderer {
   private var onHoverIndex: ((Int?) -> Void)?
   private var onSelectIndex: ((Int) -> Void)?
 
-  init(device: any MTLDevice) {
+  public init(device: any MTLDevice) {
     self.queue = device.makeCommandQueue()
     self.pipeline = try? MetalPipelineFactory.makePipeline(device: device, shader: .tokenHeat)
 
@@ -89,11 +89,11 @@ final class TokenHeatRenderer: NSObject, MetalRingRenderer {
     super.init()
   }
 
-  func attach(view: MTKView) {
+  public func attach(view: MTKView) {
     self.targetView = view
   }
 
-  func configure(
+  public func configure(
     tokens: [TokenHeatData],
     hoveredIndex: Int?,
     selectedIndex: Int?,
@@ -140,7 +140,7 @@ final class TokenHeatRenderer: NSObject, MetalRingRenderer {
     }
   }
 
-  func handlePointerMove(_ normalizedUV: CGPoint?) {
+  public func handlePointerMove(_ normalizedUV: CGPoint?) {
     guard let uv = normalizedUV, tokenCount > 0 else {
       if hoveredIndex != -1 {
         hoveredIndex = -1
@@ -161,7 +161,7 @@ final class TokenHeatRenderer: NSObject, MetalRingRenderer {
     }
   }
 
-  func handlePointerClick(_ normalizedUV: CGPoint) {
+  public func handlePointerClick(_ normalizedUV: CGPoint) {
     let idx = hitTestToken(normalizedX: Float(normalizedUV.x))
     guard idx >= 0 && idx < tokenCount else { return }
     selectedIndex = idx
@@ -179,12 +179,12 @@ final class TokenHeatRenderer: NSObject, MetalRingRenderer {
     return min(tokenCount - 1, max(0, Int(floor((localX / innerW) * Float(tokenCount)))))
   }
 
-  func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
+  public func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
     viewportSize = view.bounds.size
     view.setNeedsDisplay(view.bounds)
   }
 
-  func draw(in view: MTKView) {
+  public func draw(in view: MTKView) {
     guard let pipeline,
           let queue,
           !uniformBuffers.isEmpty,

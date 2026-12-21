@@ -724,10 +724,20 @@ private struct DiagnosticSummaryCard: View {
 
       switch outcome {
       case .generated(let text):
-        Text(text)
-          .font(.body)
-          .foregroundStyle(DesignTokens.Colors.textPrimary)
-          .textSelection(.enabled)
+        if let attributed = try? AttributedString(
+          markdown: text,
+          options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        ) {
+          Text(attributed)
+            .font(.body)
+            .foregroundStyle(DesignTokens.Colors.textPrimary)
+            .textSelection(.enabled)
+        } else {
+          Text(text)
+            .font(.body)
+            .foregroundStyle(DesignTokens.Colors.textPrimary)
+            .textSelection(.enabled)
+        }
       case .unavailable(let reason):
         Label(reason, systemImage: "exclamationmark.triangle")
           .font(.subheadline)

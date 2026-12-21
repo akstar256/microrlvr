@@ -82,6 +82,24 @@ public final class RLVRFieldRenderer: NSObject, MetalRingRenderer {
   private var onSelectRollout: ((RolloutSnapshot) -> Void)?
 
   public private(set) var isSettled: Bool = false
+  public private(set) var isZeroVarianceActive: Bool = false
+
+  public static func rowGeometry(
+    rowCount: Int,
+    viewportHeight: Float
+  ) -> (rowHeight: Float, gap: Float, startY: Float, totalHeight: Float) {
+    guard rowCount > 0 else {
+      return (0, 0, 16.0, 0)
+    }
+    let innerH = max(1.0, viewportHeight - 32.0)
+    let gap: Float = rowCount > 12 ? 3.0 : 10.0
+    let minRowH: Float = rowCount > 12 ? 4.0 : 18.0
+    let totalGaps = gap * Float(max(0, rowCount - 1))
+    let rowH = min(56.0, max(minRowH, (innerH - totalGaps) / Float(rowCount)))
+    let totalH = rowH * Float(rowCount) + totalGaps
+    let startY = 16.0 + (innerH - totalH) * 0.5
+    return (rowH, gap, startY, totalH)
+  }
 
   public init(device: any MTLDevice) {
     self.queue = device.makeCommandQueue()
@@ -145,12 +163,16 @@ public final class RLVRFieldRenderer: NSObject, MetalRingRenderer {
     self.rollouts = clipped
     self.selectedIndex = newSelectedIndex
 
-    let maxAbsAdv = max(0.05, clipped.map { abs(Float($0.advantage)) }.max() ?? 1.0)
-    let rewards = clipped.map(\.reward)
-    if let minR = rewards.min(), let maxR = rewards.max(), (maxR - minR) < 1e-6 {
+    let rawMaxAbsAdv = clipped.map { abs(Float($0.advantage)) }.max() ?? 0
+    let maxAbsAdv = max(0.05, rawMaxAbsAdv)
+    let totalRewards = clipped.map { $0.reward + $0.formatReward }
+    if let minR = totalRewards.min(), let maxR = totalRewards.max(),
+       ((maxR - minR) <= 1e-6 || rawMaxAbsAdv < 1e-5) {
       self.zeroVarianceFlag = 1.0
+      self.isZeroVarianceActive = true
     } else {
       self.zeroVarianceFlag = 0.0
+      self.isZeroVarianceActive = false
     }
 
     for i in 0..<clipped.count {
@@ -263,18 +285,14 @@ public final class RLVRFieldRenderer: NSObject, MetalRingRenderer {
   private func hitTestRow(normalizedY: Float) -> Int {
     let count = rollouts.count
     guard count > 0 else { return -1 }
-    let innerH = max(1.0, Float(viewportSize.height) - 32.0)
-    let gap: Float = 10.0
-    let rowH = min(56.0, max(18.0, (innerH - gap * Float(max(0, count - 1))) / Float(count)))
-    let totalH = rowH * Float(count) + gap * Float(max(0, count - 1))
-    let startY = 16.0 + (innerH - totalH) * 0.5
+    let geom = Self.rowGeometry(rowCount: count, viewportHeight: Float(viewportSize.height))
     let py = normalizedY * Float(viewportSize.height)
-    let relY = py - startY
-    guard relY >= 0 && relY <= totalH else { return -1 }
-    let stride = rowH + gap
+    let relY = py - geom.startY
+    guard relY >= 0 && relY <= geom.totalHeight else { return -1 }
+    let stride = geom.rowHeight + geom.gap
     let rowIdx = Int(floor(relY / stride))
     guard rowIdx >= 0 && rowIdx < count else { return -1 }
-    return (relY - Float(rowIdx) * stride) <= rowH ? rowIdx : -1
+    return (relY - Float(rowIdx) * stride) <= geom.rowHeight ? rowIdx : -1
   }
 
   public func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {

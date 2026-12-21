@@ -34,6 +34,21 @@ public enum EngineCommandError: LocalizedError, Sendable {
 }
 
 public enum EngineRunner {
+  public static func resolveAdapterDirectory(_ path: String) -> String {
+    var isDirectory: ObjCBool = false
+    let resolved: String
+    if FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue {
+      resolved = path
+    } else {
+      resolved = URL(filePath: path).deletingLastPathComponent().path(percentEncoded: false)
+    }
+    var trimmed = resolved
+    while trimmed.count > 1 && trimmed.hasSuffix("/") {
+      trimmed.removeLast()
+    }
+    return trimmed
+  }
+
   public static func runEval(
     modelID: String,
     domain: VerifierDomain,
@@ -56,9 +71,7 @@ public enum EngineRunner {
       "--json",
     ]
     if let adapterPath, !adapterPath.isEmpty {
-      let adapterDir = URL(filePath: adapterPath).hasDirectoryPath
-        ? adapterPath
-        : URL(filePath: adapterPath).deletingLastPathComponent().path(percentEncoded: false)
+      let adapterDir = resolveAdapterDirectory(adapterPath)
       args.append(contentsOf: ["--adapter", adapterDir])
       if compareBase {
         args.append("--compare-base")
@@ -88,10 +101,7 @@ public enum EngineRunner {
     pythonPath: String = ProbeSettings.configuredPythonPath,
     engineSrcPath: String? = ProbeSettings.resolveEngineSrcPath()
   ) async throws -> ExportManifestResult {
-    let adapterDir = FileManager.default.fileExists(atPath: adapterPath)
-      && (try? URL(filePath: adapterPath).resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
-      ? adapterPath
-      : URL(filePath: adapterPath).deletingLastPathComponent().path(percentEncoded: false)
+    let adapterDir = resolveAdapterDirectory(adapterPath)
 
     var args = [
       "-m", "rlvr_engine.cli", "export",

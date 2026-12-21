@@ -397,7 +397,7 @@ private struct CachedModelsSection: View {
           ContentUnavailableView {
             Label("No Cached Models", systemImage: "externaldrive.badge.xmark")
           } description: {
-            Text("Scanned \(hubPath). Download Qwen/Qwen2.5-1.5B-Instruct before running Phase 2.")
+            Text("Scanned \(hubPath). Download Qwen/Qwen2.5-1.5B-Instruct before starting training.")
           }
           .padding(.vertical, DesignTokens.Spacing.lg)
           .frame(maxWidth: .infinity)

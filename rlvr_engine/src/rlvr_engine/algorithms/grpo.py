@@ -21,6 +21,8 @@ def compute_policy_entropy(log_probs: mx.array) -> mx.array:
 def compute_grpo_advantages(rewards: mx.array, eps: float = 1e-6) -> mx.array:
   """Group-relative advantage with std normalization: (r_i - mean(r)) / (std(r) + eps)."""
   r = rewards.astype(mx.float32)
+  if r.size == 0 or float((mx.max(r) - mx.min(r)).item()) <= 1e-6:
+    return mx.zeros_like(r)
   mean = mx.mean(r)
   centered = r - mean
   std = mx.sqrt(mx.mean(centered * centered))
@@ -35,18 +37,21 @@ def grpo_loss(
   completion_mask: mx.array,
   *,
   clip_eps: float = 0.20,
+  clip_high: float | None = None,
+  token_level_loss: bool = False,
   kl_beta: float = 0.04,
 ) -> tuple[mx.array, dict[str, mx.array]]:
-  """Vanilla GRPO objective with symmetric PPO clip and per-response 1/|o_i| normalization."""
+  """Vanilla GRPO objective with optional Clip-Higher and token-level loss averaging."""
   lp_theta = logp_theta.astype(mx.float32)
   lp_old = logp_old.astype(mx.float32)
   lp_ref = logp_ref.astype(mx.float32)
   mask = completion_mask.astype(mx.float32)
   adv = advantages.astype(mx.float32)[:, None]
 
+  upper_clip = clip_eps if clip_high is None else clip_high
   log_ratio = mx.clip(lp_theta - lp_old, -20.0, 20.0)
   ratio = mx.exp(log_ratio)
-  clipped_ratio = mx.clip(ratio, 1.0 - clip_eps, 1.0 + clip_eps)
+  clipped_ratio = mx.clip(ratio, 1.0 - clip_eps, 1.0 + upper_clip)
 
   surr1 = ratio * adv
   surr2 = clipped_ratio * adv
@@ -55,14 +60,17 @@ def grpo_loss(
   kl = schulman_k3_kl(lp_theta, lp_ref)
   token_loss = (pg_loss + kl_beta * kl) * mask
 
-  seq_lengths = mx.maximum(mx.sum(mask, axis=1), 1.0)
-  per_seq_loss = mx.sum(token_loss, axis=1) / seq_lengths
-  loss = mx.mean(per_seq_loss)
-
   token_count = mx.maximum(mx.sum(mask), 1.0)
+  if token_level_loss:
+    loss = mx.sum(token_loss) / token_count
+  else:
+    seq_lengths = mx.maximum(mx.sum(mask, axis=1), 1.0)
+    per_seq_loss = mx.sum(token_loss, axis=1) / seq_lengths
+    loss = mx.mean(per_seq_loss)
+
   mean_kl = mx.sum(kl * mask) / token_count
   mean_pg = mx.sum(pg_loss * mask) / token_count
-  is_clipped = ((ratio < (1.0 - clip_eps)) | (ratio > (1.0 + clip_eps))).astype(mx.float32)
+  is_clipped = ((ratio < (1.0 - clip_eps)) | (ratio > (1.0 + upper_clip))).astype(mx.float32)
   clip_fraction = mx.sum(is_clipped * mask) / token_count
 
   return loss, {
