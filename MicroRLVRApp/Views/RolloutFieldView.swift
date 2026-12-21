@@ -12,7 +12,6 @@ final class RolloutHoverState {
 struct RolloutFieldView: View {
   let store: RLVRSessionStore
   let maxCompletionTokens: Int
-  let namespace: Namespace.ID
   let onInspectRollout: (RolloutSnapshot) -> Void
   let onStartTraining: () -> Void
 
@@ -88,7 +87,6 @@ struct RolloutFieldView: View {
           RolloutSampleCardsSection(
             rollouts: displayedRollouts,
             selectedID: store.selectedRolloutID,
-            namespace: namespace,
             onSelect: onInspectRollout
           )
         } else {
@@ -108,6 +106,7 @@ struct RolloutFieldView: View {
     }
     .background(DesignTokens.Colors.canvasVoid)
     .focusable()
+    .focusEffectDisabled()
     .onKeyPress(.space) {
       if let selected = store.selectedRollout() {
         onInspectRollout(selected)
@@ -311,8 +310,9 @@ private struct StepScrubberBar: View {
 private struct RolloutSampleCardsSection: View {
   let rollouts: [RolloutSnapshot]
   let selectedID: String?
-  let namespace: Namespace.ID
   let onSelect: (RolloutSnapshot) -> Void
+
+  private let columns = [GridItem(.adaptive(minimum: 220, maximum: 320), spacing: 10, alignment: .top)]
 
   var body: some View {
     VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
@@ -320,16 +320,16 @@ private struct RolloutSampleCardsSection: View {
         .font(.headline)
         .foregroundStyle(DesignTokens.Colors.textPrimary)
 
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
+      LazyVGrid(columns: columns, spacing: 10) {
         ForEach(rollouts) { sample in
           RolloutCardItem(
             sample: sample,
             isSelected: sample.id == selectedID,
-            namespace: namespace,
             onSelect: { onSelect(sample) }
           )
         }
       }
+      .clipped()
     }
   }
 }
@@ -337,7 +337,6 @@ private struct RolloutSampleCardsSection: View {
 private struct RolloutCardItem: View {
   let sample: RolloutSnapshot
   let isSelected: Bool
-  let namespace: Namespace.ID
   let onSelect: () -> Void
 
   private var advantageColor: Color {
@@ -367,8 +366,10 @@ private struct RolloutCardItem: View {
         Text(sample.completion.trimmingCharacters(in: .whitespacesAndNewlines))
           .font(DesignTokens.Typography.monoLabel)
           .foregroundStyle(DesignTokens.Colors.textSecondary)
-          .lineLimit(2)
+          .lineLimit(2, reservesSpace: true)
           .frame(maxWidth: .infinity, alignment: .leading)
+
+        Spacer(minLength: 0)
 
         HStack {
           Text("\(sample.tokenCount) tok")
@@ -389,7 +390,7 @@ private struct RolloutCardItem: View {
         }
       }
       .padding(10)
-      .frame(maxWidth: .infinity, alignment: .leading)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       .background(
         isSelected ? DesignTokens.Colors.controlWell : DesignTokens.Colors.instrumentSurface,
         in: RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -407,9 +408,10 @@ private struct RolloutCardItem: View {
         RoundedRectangle(cornerRadius: 10, style: .continuous)
           .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
       }
-      .matchedGeometryEffect(id: sample.id, in: namespace)
+      .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
     .buttonStyle(.plain)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
 }
 

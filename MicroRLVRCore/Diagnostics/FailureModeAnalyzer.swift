@@ -58,13 +58,14 @@ public struct FailureModeAnalyzer: Sendable {
 
   public func analyze(
     telemetry: [StepTelemetry],
-    rollouts: [RolloutSnapshot]
+    rollouts: [RolloutSnapshot],
+    algorithm: AlgorithmVariant = .grpo
   ) -> [DiagnosticAlert] {
     var alerts: [DiagnosticAlert] = []
     if let entropyAlert = detectEntropyCollapse(telemetry) {
       alerts.append(entropyAlert)
     }
-    if let lengthAlert = detectLengthBias(telemetry) {
+    if let lengthAlert = detectLengthBias(telemetry, algorithm: algorithm) {
       alerts.append(lengthAlert)
     }
     if let starvationAlert = detectZeroAdvantageStarvation(telemetry) {
@@ -108,7 +109,10 @@ public struct FailureModeAnalyzer: Sendable {
     )
   }
 
-  private func detectLengthBias(_ telemetry: [StepTelemetry]) -> DiagnosticAlert? {
+  private func detectLengthBias(
+    _ telemetry: [StepTelemetry],
+    algorithm: AlgorithmVariant
+  ) -> DiagnosticAlert? {
     guard let latest = telemetry.last else { return nil }
     let window = telemetry.suffix(thresholds.lengthBiasWindowSize)
     let validPairs = window.filter { $0.meanCorrectLength > 0 && $0.meanIncorrectLength > 0 }
@@ -131,12 +135,15 @@ public struct FailureModeAnalyzer: Sendable {
     }
 
     let severity: DiagnosticAlert.Severity = ratio >= thresholds.lengthBiasRatioCritical ? .critical : .warning
+    let recommendation = algorithm == .grpo
+      ? "Consider switching from Vanilla GRPO to Dr. GRPO."
+      : "Consider raising Max Tokens (L) to reduce truncations or enabling Token-Level Loss."
     return DiagnosticAlert(
       kind: .lengthBiasDivergence,
       severity: severity,
       step: latest.step,
       title: "Wrong-answer length inflation",
-      detail: "Incorrect rollouts average \(String(format: "%.1f", avgWrong)) tok vs \(String(format: "%.1f", avgCorrect)) tok for correct answers (\(String(format: "%.2f", ratio))×). Consider switching from Vanilla GRPO to Dr. GRPO."
+      detail: "Incorrect rollouts average \(String(format: "%.1f", avgWrong)) tok vs \(String(format: "%.1f", avgCorrect)) tok for correct answers (\(String(format: "%.2f", ratio))×). \(recommendation)"
     )
   }
 

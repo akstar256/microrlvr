@@ -145,4 +145,86 @@ struct Phase5And6Tests {
     #expect(report.postRL.passAt4 == 0.75)
     #expect(report.flips.count == 1)
   }
+
+  @Test func `Per-run checkpoint directories, display names, deduplication, eval targets, and series colors stay isolated`() {
+    let base = URL(filePath: "/tmp/AppSupport")
+    let expID = UUID()
+    let dir1 = AblationRun.makeRunCheckpointDirectory(baseApplicationSupportURL: base, experimentID: expID)
+    let dir2 = AblationRun.makeRunCheckpointDirectory(baseApplicationSupportURL: base, experimentID: expID)
+    #expect(dir1 != dir2)
+    #expect(dir1.path(percentEncoded: false).contains(expID.uuidString))
+    #expect(dir2.path(percentEncoded: false).contains(expID.uuidString))
+
+    #expect(AblationRun.makeDisplayName(experimentName: "Untitled Experiment", algorithm: .drGRPO, nextIndex: 2) == "Dr. GRPO #2")
+    #expect(AblationRun.makeDisplayName(experimentName: "  Math Ablation  ", algorithm: .drGRPO, nextIndex: 2) == "Math Ablation (Dr. GRPO)")
+    #expect(AblationRun.makeDisplayName(experimentName: "", algorithm: .dapo, nextIndex: 1) == "DAPO #1")
+
+    let steps = [
+      StepTelemetry(
+        step: 14,
+        timestampISO8601: "2026-12-21T07:00:00Z",
+        loss: 0.2,
+        meanReward: 0.5,
+        passRate: 0.5,
+        klDivergence: 0.01,
+        meanEntropy: 0.9,
+        clipFraction: 0.02,
+        meanCorrectLength: 90,
+        meanIncorrectLength: 100,
+        zeroAdvantageSkipped: 0,
+        peakMemoryBytes: 0
+      )
+    ]
+    let recipeA = RLVRRecipe(algorithm: .drGRPO, groupSize: 4, maxCompletionTokens: 256)
+    let recipeB = RLVRRecipe(algorithm: .drGRPO, groupSize: 8, maxCompletionTokens: 512)
+    let pinnedA = AblationRun(
+      name: "Run A",
+      algorithm: .drGRPO,
+      modelID: recipeA.modelID,
+      domain: .math,
+      recipe: recipeA,
+      telemetry: steps,
+      checkpointPath: "/ckpts/runA/adapters.safetensors"
+    )
+
+    // Two 15-step Dr. GRPO runs with different hyperparameters or checkpoint paths must NOT collide.
+    #expect(!pinnedA.matchesLiveSession(telemetry: steps, recipe: recipeB, checkpointPath: "/ckpts/runB/adapters.safetensors"))
+    #expect(!pinnedA.matchesLiveSession(telemetry: steps, recipe: recipeB, checkpointPath: nil))
+    #expect(pinnedA.matchesLiveSession(telemetry: steps, recipe: recipeA, checkpointPath: "/ckpts/runA/adapters.safetensors"))
+
+    // Unpinned live run with no selection resolves to .liveNewRun (never overwrites pinnedA).
+    let liveTarget = AblationRun.resolveEvalTarget(
+      selectedRunID: nil,
+      savedRuns: [pinnedA],
+      liveTelemetry: steps,
+      liveCheckpointPath: "/ckpts/runB/adapters.safetensors",
+      liveRecipe: recipeB
+    )
+    #expect(liveTarget == .liveNewRun)
+
+    // Explicit row selection resolves to that exact pinned run.
+    let pinnedTarget = AblationRun.resolveEvalTarget(
+      selectedRunID: pinnedA.id,
+      savedRuns: [pinnedA],
+      liveTelemetry: steps,
+      liveCheckpointPath: "/ckpts/runB/adapters.safetensors",
+      liveRecipe: recipeB
+    )
+    #expect(pinnedTarget == .pinned(pinnedA))
+
+    // Matching live run resolves back to the same pinned row instead of duplicating it.
+    let matchingTarget = AblationRun.resolveEvalTarget(
+      selectedRunID: nil,
+      savedRuns: [pinnedA],
+      liveTelemetry: steps,
+      liveCheckpointPath: "/ckpts/runA/adapters.safetensors",
+      liveRecipe: recipeA
+    )
+    #expect(matchingTarget == .pinned(pinnedA))
+
+    // First 5 series palette colors must all be distinct.
+    let paletteHexes = (0..<5).map { AblationRun.seriesColor(for: $0).hexString }
+    #expect(Set(paletteHexes).count == 5)
+    #expect(AblationRun.seriesColor(for: 5).hexString == paletteHexes[0])
+  }
 }

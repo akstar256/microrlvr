@@ -3,6 +3,13 @@ import Charts
 import MicroRLVRCore
 import SwiftUI
 
+private struct DisplayedRunEntry: Identifiable {
+  let run: AblationRun
+  let color: Color
+
+  var id: UUID { run.id }
+}
+
 struct AblationArenaView: View {
   @Bindable var document: MicroRLVRExperimentDocument
   let store: RLVRSessionStore
@@ -22,9 +29,11 @@ struct AblationArenaView: View {
     var runs = document.savedRuns
     if !store.telemetry.isEmpty {
       let alreadyPinned = runs.contains {
-        $0.telemetry.count == store.telemetry.count
-          && $0.telemetry.last?.step == store.telemetry.last?.step
-          && $0.algorithm == document.recipe.algorithm
+        $0.matchesLiveSession(
+          telemetry: store.telemetry,
+          recipe: document.recipe,
+          checkpointPath: store.lastCheckpointPath
+        )
       }
       if !alreadyPinned {
         runs.append(
@@ -42,6 +51,16 @@ struct AblationArenaView: View {
       }
     }
     return runs
+  }
+
+  private var displayedEntries: [DisplayedRunEntry] {
+    displayedRuns.enumerated().map { idx, run in
+      DisplayedRunEntry(run: run, color: AblationRun.seriesColor(for: idx).color)
+    }
+  }
+
+  private var colorByRunID: [UUID: Color] {
+    Dictionary(uniqueKeysWithValues: displayedEntries.map { ($0.run.id, $0.color) })
   }
 
   private var activeEvalRun: AblationRun? {
@@ -103,6 +122,7 @@ struct AblationArenaView: View {
         } else {
           PinnedRunsTableCard(
             runs: document.savedRuns,
+            colorByRunID: colorByRunID,
             selectedRunID: $selectedRunID,
             onDelete: { id in
               document.savedRuns.removeAll { $0.id == id }
@@ -112,10 +132,10 @@ struct AblationArenaView: View {
 
           VStack(spacing: DesignTokens.Spacing.md) {
             HStack(alignment: .top, spacing: DesignTokens.Spacing.md) {
-              AblationRewardOverlayChart(runs: displayedRuns)
-              AblationKLEntropyOverlayChart(runs: displayedRuns)
+              AblationRewardOverlayChart(entries: displayedEntries)
+              AblationKLEntropyOverlayChart(entries: displayedEntries)
             }
-            AblationLengthOverlayChart(runs: displayedRuns)
+            AblationLengthOverlayChart(entries: displayedEntries)
           }
 
           if let evalReport = activeEvalRun?.evalReport ?? document.savedRuns.compactMap(\.evalReport).last {
@@ -137,13 +157,43 @@ struct AblationArenaView: View {
     guard !isEvaluating else { return }
     isEvaluating = true
     actionErrorMessage = nil
-    actionStatusMessage = "Running held-out Pass@1 / Pass@4 evaluation on \(document.recipe.activeDomain.displayName)…"
 
-    let targetRun = activeEvalRun
-    let adapterPath = targetRun?.checkpointPath ?? store.lastCheckpointPath
-    let modelID = targetRun?.modelID ?? document.recipe.modelID
-    let domain = targetRun?.domain ?? document.recipe.activeDomain
-    let datasetPath = targetRun?.recipe.datasetPath ?? document.recipe.datasetPath
+    let target = AblationRun.resolveEvalTarget(
+      selectedRunID: selectedRunID,
+      savedRuns: document.savedRuns,
+      liveTelemetry: store.telemetry,
+      liveCheckpointPath: store.lastCheckpointPath,
+      liveRecipe: document.recipe
+    )
+
+    let adapterPath: String?
+    let modelID: String
+    let domain: VerifierDomain
+    let datasetPath: String?
+    let maxTokens: Int
+
+    switch target {
+    case .pinned(let pinnedRun):
+      adapterPath = pinnedRun.checkpointPath
+      modelID = pinnedRun.modelID
+      domain = pinnedRun.domain
+      datasetPath = pinnedRun.recipe.datasetPath
+      maxTokens = pinnedRun.recipe.maxCompletionTokens
+    case .liveNewRun:
+      adapterPath = store.lastCheckpointPath
+      modelID = document.recipe.modelID
+      domain = document.recipe.activeDomain
+      datasetPath = document.recipe.datasetPath
+      maxTokens = document.recipe.maxCompletionTokens
+    case .baseOnly:
+      adapterPath = nil
+      modelID = document.recipe.modelID
+      domain = document.recipe.activeDomain
+      datasetPath = document.recipe.datasetPath
+      maxTokens = document.recipe.maxCompletionTokens
+    }
+
+    actionStatusMessage = "Running held-out Pass@1 / Pass@4 evaluation on \(domain.displayName)…"
 
     do {
       let report = try await EngineRunner.runEval(
@@ -153,15 +203,21 @@ struct AblationArenaView: View {
         compareBase: adapterPath != nil,
         datasetPath: datasetPath,
         nSamples: 4,
-        maxTokens: document.recipe.maxCompletionTokens,
+        maxTokens: maxTokens,
         pythonPath: configuredPythonPath
       )
-      if let targetID = targetRun?.id,
-         let idx = document.savedRuns.firstIndex(where: { $0.id == targetID }) {
-        document.savedRuns[idx].evalReport = report
-      } else {
-        let evalOnlyRun = AblationRun(
-          name: "Eval (\(document.recipe.algorithm.shortLabel))",
+      switch target {
+      case .pinned(let pinnedRun):
+        if let idx = document.savedRuns.firstIndex(where: { $0.id == pinnedRun.id }) {
+          document.savedRuns[idx].evalReport = report
+        }
+      case .liveNewRun:
+        let newRun = AblationRun(
+          name: AblationRun.makeDisplayName(
+            experimentName: document.manifest.name,
+            algorithm: document.recipe.algorithm,
+            nextIndex: document.savedRuns.count + 1
+          ),
           algorithm: document.recipe.algorithm,
           modelID: modelID,
           domain: domain,
@@ -169,6 +225,24 @@ struct AblationArenaView: View {
           telemetry: store.telemetry,
           alerts: store.alerts,
           checkpointPath: adapterPath,
+          evalReport: report
+        )
+        document.savedRuns.append(newRun)
+        selectedRunID = newRun.id
+      case .baseOnly:
+        let evalOnlyRun = AblationRun(
+          name: AblationRun.makeDisplayName(
+            experimentName: document.manifest.name,
+            algorithm: document.recipe.algorithm,
+            nextIndex: document.savedRuns.count + 1
+          ),
+          algorithm: document.recipe.algorithm,
+          modelID: modelID,
+          domain: domain,
+          recipe: document.recipe,
+          telemetry: [],
+          alerts: [],
+          checkpointPath: nil,
           evalReport: report
         )
         document.savedRuns.append(evalOnlyRun)
@@ -306,6 +380,7 @@ private struct StatusInlineBanner: View {
 
 private struct PinnedRunsTableCard: View {
   let runs: [AblationRun]
+  let colorByRunID: [UUID: Color]
   @Binding var selectedRunID: UUID?
   let onDelete: (UUID) -> Void
 
@@ -327,7 +402,7 @@ private struct PinnedRunsTableCard: View {
           TableColumn("Run") { run in
             HStack(spacing: 6) {
               Circle()
-                .fill(run.accentRGB.color)
+                .fill(colorByRunID[run.id] ?? run.accentRGB.color)
                 .frame(width: 8, height: 8)
                 .accessibilityHidden(true)
               Text(run.name)
@@ -390,7 +465,7 @@ private struct PinnedRunsTableCard: View {
 }
 
 private struct AblationRewardOverlayChart: View {
-  let runs: [AblationRun]
+  let entries: [DisplayedRunEntry]
 
   var body: some View {
     VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
@@ -399,22 +474,22 @@ private struct AblationRewardOverlayChart: View {
         .foregroundStyle(DesignTokens.Colors.textPrimary)
 
       Chart {
-        ForEach(runs) { run in
-          ForEach(run.telemetry) { pt in
+        ForEach(entries) { entry in
+          ForEach(entry.run.telemetry) { pt in
             LineMark(
               x: .value("Step", pt.step),
               y: .value("Reward", pt.meanReward),
-              series: .value("Run", "\(run.name) Reward")
+              series: .value("Run", "\(entry.run.id.uuidString)-reward")
             )
-            .foregroundStyle(run.accentRGB.color)
+            .foregroundStyle(entry.color)
             .lineStyle(StrokeStyle(lineWidth: 2))
 
             LineMark(
               x: .value("Step", pt.step),
               y: .value("Pass Rate", pt.passRate),
-              series: .value("Run", "\(run.name) Pass")
+              series: .value("Run", "\(entry.run.id.uuidString)-pass")
             )
-            .foregroundStyle(run.accentRGB.color.opacity(0.65))
+            .foregroundStyle(entry.color.opacity(0.65))
             .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
           }
         }
@@ -433,7 +508,7 @@ private struct AblationRewardOverlayChart: View {
 }
 
 private struct AblationKLEntropyOverlayChart: View {
-  let runs: [AblationRun]
+  let entries: [DisplayedRunEntry]
 
   var body: some View {
     VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
@@ -442,22 +517,22 @@ private struct AblationKLEntropyOverlayChart: View {
         .foregroundStyle(DesignTokens.Colors.textPrimary)
 
       Chart {
-        ForEach(runs) { run in
-          ForEach(run.telemetry) { pt in
+        ForEach(entries) { entry in
+          ForEach(entry.run.telemetry) { pt in
             LineMark(
               x: .value("Step", pt.step),
               y: .value("KL", pt.klDivergence),
-              series: .value("Run", "\(run.name) KL")
+              series: .value("Run", "\(entry.run.id.uuidString)-kl")
             )
-            .foregroundStyle(run.accentRGB.color)
+            .foregroundStyle(entry.color)
             .lineStyle(StrokeStyle(lineWidth: 2))
 
             LineMark(
               x: .value("Step", pt.step),
               y: .value("Entropy", pt.meanEntropy),
-              series: .value("Run", "\(run.name) Entropy")
+              series: .value("Run", "\(entry.run.id.uuidString)-entropy")
             )
-            .foregroundStyle(run.accentRGB.color.opacity(0.65))
+            .foregroundStyle(entry.color.opacity(0.65))
             .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
           }
         }
@@ -475,7 +550,7 @@ private struct AblationKLEntropyOverlayChart: View {
 }
 
 private struct AblationLengthOverlayChart: View {
-  let runs: [AblationRun]
+  let entries: [DisplayedRunEntry]
 
   var body: some View {
     VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
@@ -484,30 +559,30 @@ private struct AblationLengthOverlayChart: View {
           .font(.headline)
           .foregroundStyle(DesignTokens.Colors.textPrimary)
         Spacer()
-        ForEach(runs) { run in
-          LegendSwatch(color: run.accentRGB.color, label: run.name)
+        ForEach(entries) { entry in
+          LegendSwatch(color: entry.color, label: entry.run.name)
         }
       }
 
       Chart {
-        ForEach(runs) { run in
-          ForEach(run.telemetry) { pt in
+        ForEach(entries) { entry in
+          ForEach(entry.run.telemetry) { pt in
             if pt.meanCorrectLength > 0 {
               LineMark(
                 x: .value("Step", pt.step),
                 y: .value("Tokens", pt.meanCorrectLength),
-                series: .value("Run", "\(run.name) Correct")
+                series: .value("Run", "\(entry.run.id.uuidString)-correct")
               )
-              .foregroundStyle(run.accentRGB.color)
+              .foregroundStyle(entry.color)
               .lineStyle(StrokeStyle(lineWidth: 2))
             }
             if pt.meanIncorrectLength > 0 {
               LineMark(
                 x: .value("Step", pt.step),
                 y: .value("Tokens", pt.meanIncorrectLength),
-                series: .value("Run", "\(run.name) Wrong")
+                series: .value("Run", "\(entry.run.id.uuidString)-wrong")
               )
-              .foregroundStyle(run.accentRGB.color.opacity(0.7))
+              .foregroundStyle(entry.color.opacity(0.7))
               .lineStyle(StrokeStyle(lineWidth: 1.8, dash: [5, 3]))
             }
           }

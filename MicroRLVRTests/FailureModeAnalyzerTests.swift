@@ -28,6 +28,44 @@ struct FailureModeAnalyzerTests {
     let alert = alerts.first { $0.kind == .lengthBiasDivergence }
     #expect(alert != nil)
     #expect(alert?.severity == .critical)
+    #expect(alert?.detail.contains("Consider switching from Vanilla GRPO to Dr. GRPO.") == true)
+
+    let drAlerts = analyzer.analyze(telemetry: steps, rollouts: [], algorithm: .drGRPO)
+    let drAlert = drAlerts.first { $0.kind == .lengthBiasDivergence }
+    #expect(drAlert?.detail.contains("Consider raising Max Tokens (L) to reduce truncations or enabling Token-Level Loss.") == true)
+    #expect(drAlert?.detail.contains("Vanilla GRPO") == false)
+
+    let dapoAlerts = analyzer.analyze(telemetry: steps, rollouts: [], algorithm: .dapo)
+    let dapoAlert = dapoAlerts.first { $0.kind == .lengthBiasDivergence }
+    #expect(dapoAlert?.detail.contains("Consider raising Max Tokens (L) to reduce truncations or enabling Token-Level Loss.") == true)
+  }
+
+  @Test @MainActor func `Session store passes attached document algorithm to FailureModeAnalyzer`() {
+    let doc = MicroRLVRExperimentDocument(
+      snapshot: ExperimentPackageSnapshot(
+        manifest: ExperimentManifest(name: "DrGRPO Diag"),
+        recipe: RLVRRecipe(algorithm: .drGRPO)
+      )
+    )
+    let store = RLVRSessionStore()
+    store.attach(document: doc)
+    let step = StepTelemetry(
+      step: 0,
+      timestampISO8601: "2026-12-21T07:00:00Z",
+      loss: 0.4,
+      meanReward: 0.25,
+      passRate: 0.25,
+      klDivergence: 0.01,
+      meanEntropy: 1.2,
+      clipFraction: 0.01,
+      meanCorrectLength: 100,
+      meanIncorrectLength: 230,
+      zeroAdvantageSkipped: 0,
+      peakMemoryBytes: 0
+    )
+    store.applyBatch(events: [.step(telemetry: step, rollouts: [])])
+    let alert = store.alerts.first { $0.kind == .lengthBiasDivergence }
+    #expect(alert?.detail.contains("Consider raising Max Tokens (L)") == true)
   }
 
   @Test func `Detects zero-advantage starvation over consecutive steps`() {

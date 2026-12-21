@@ -64,7 +64,6 @@ struct LabChromeView: View {
   @AppStorage(ProbeSettings.starterModelIDKey) private var configuredStarterModelID = ProbeSettings.defaultStarterModelID
   @AppStorage("microrlvr.hasCompletedOnboarding") private var hasCompletedOnboarding = false
 
-  @Namespace private var rolloutTransition
   @State private var memoryMonitor = MachMemoryMonitor()
   @State private var sessionStore = RLVRSessionStore()
   @State private var orchestrator: RLVRProcessOrchestrator?
@@ -113,12 +112,9 @@ struct LabChromeView: View {
           RolloutFieldView(
             store: sessionStore,
             maxCompletionTokens: document.recipe.maxCompletionTokens,
-            namespace: rolloutTransition,
             onInspectRollout: { sample in
-              withAnimation(DesignTokens.Motion.crispSpring) {
-                sessionStore.selectedRolloutID = sample.id
-                selectedSection = .tokenMicroscope
-              }
+              sessionStore.selectedRolloutID = sample.id
+              selectedSection = .tokenMicroscope
             },
             onStartTraining: {
               Task { await startTraining() }
@@ -135,7 +131,6 @@ struct LabChromeView: View {
         case .tokenMicroscope:
           TokenMicroscopeView(
             store: sessionStore,
-            namespace: rolloutTransition,
             onStartTraining: {
               Task { await startTraining() }
             }
@@ -386,8 +381,10 @@ struct LabChromeView: View {
       appropriateFor: nil,
       create: true
     )
-    let dir = appSupport
-      .appending(path: "MicroRLVR/Checkpoints/\(document.manifest.experimentID.uuidString)", directoryHint: .isDirectory)
+    let dir = AblationRun.makeRunCheckpointDirectory(
+      baseApplicationSupportURL: appSupport,
+      experimentID: document.manifest.experimentID
+    )
     try fm.createDirectory(at: dir, withIntermediateDirectories: true)
     return dir
   }
@@ -450,9 +447,13 @@ struct LabChromeView: View {
 
   private func pinCurrentRun() {
     guard !sessionStore.telemetry.isEmpty else { return }
-    let index = document.savedRuns.count + 1
+    let name = AblationRun.makeDisplayName(
+      experimentName: document.manifest.name,
+      algorithm: document.recipe.algorithm,
+      nextIndex: document.savedRuns.count + 1
+    )
     let run = AblationRun(
-      name: "\(document.recipe.algorithm.shortLabel) #\(index)",
+      name: name,
       algorithm: document.recipe.algorithm,
       modelID: document.recipe.modelID,
       domain: document.recipe.activeDomain,

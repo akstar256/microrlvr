@@ -58,7 +58,6 @@ final class TokenInspectionState {
 
 struct TokenMicroscopeView: View {
   let store: RLVRSessionStore
-  let namespace: Namespace.ID
   let onStartTraining: () -> Void
 
   @State private var inspectionState = TokenInspectionState()
@@ -88,7 +87,7 @@ struct TokenMicroscopeView: View {
             )
           }
 
-          RolloutHeaderCard(sample: sample, namespace: namespace)
+          RolloutHeaderCard(sample: sample)
 
           if let prompt = sample.prompt, !prompt.isEmpty {
             TextSectionCard(title: "Prompt", text: prompt, useMono: false)
@@ -166,7 +165,6 @@ private struct RolloutSelectorStrip: View {
 
 private struct RolloutHeaderCard: View {
   let sample: RolloutSnapshot
-  let namespace: Namespace.ID
 
   var body: some View {
     HStack(spacing: DesignTokens.Spacing.lg) {
@@ -202,7 +200,6 @@ private struct RolloutHeaderCard: View {
       RoundedRectangle(cornerRadius: 12, style: .continuous)
         .strokeBorder(DesignTokens.Colors.hairline, lineWidth: 1)
     }
-    .matchedGeometryEffect(id: sample.id, in: namespace)
   }
 
   private func metric(_ label: String, _ value: String, _ color: Color) -> some View {

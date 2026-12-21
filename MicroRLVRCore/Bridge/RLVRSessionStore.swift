@@ -173,7 +173,11 @@ public final class RLVRSessionStore {
     }
 
     if sawNewTelemetry {
-      let computed = analyzer.analyze(telemetry: telemetry, rollouts: rollouts)
+      let computed = analyzer.analyze(
+        telemetry: telemetry,
+        rollouts: rollouts,
+        algorithm: document?.recipe.algorithm ?? .grpo
+      )
       mergeAlerts(computed)
     }
 

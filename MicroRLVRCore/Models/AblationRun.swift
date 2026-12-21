@@ -209,4 +209,87 @@ public struct AblationRun: Codable, Equatable, Identifiable, Sendable {
     case .dapo: DesignTokens.Palette.verifiedTeal
     }
   }
+
+  public static let seriesPalette: [RGBAColor] = [
+    DesignTokens.Palette.positiveAmber, // Signal Amber
+    DesignTokens.Palette.verifiedTeal,  // Verified Teal
+    RGBAColor(hex: 0x38BDF8),           // Sky Blue
+    RGBAColor(hex: 0xA78BFA),           // Soft Violet
+    RGBAColor(hex: 0xFB7185),           // Coral
+  ]
+
+  public static func seriesColor(for index: Int) -> RGBAColor {
+    let safeIndex = max(0, index)
+    return seriesPalette[safeIndex % seriesPalette.count]
+  }
+
+  public static func makeRunCheckpointDirectory(
+    baseApplicationSupportURL: URL,
+    experimentID: UUID,
+    runID: UUID = UUID()
+  ) -> URL {
+    baseApplicationSupportURL
+      .appending(
+        path: "MicroRLVR/Checkpoints/\(experimentID.uuidString)/\(runID.uuidString)",
+        directoryHint: .isDirectory
+      )
+  }
+
+  public static func makeDisplayName(
+    experimentName: String,
+    algorithm: AlgorithmVariant,
+    nextIndex: Int
+  ) -> String {
+    let trimmed = experimentName.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !trimmed.isEmpty && trimmed != "Untitled Experiment" {
+      return "\(trimmed) (\(algorithm.shortLabel))"
+    }
+    return "\(algorithm.shortLabel) #\(nextIndex)"
+  }
+
+  public func matchesLiveSession(
+    telemetry liveTelemetry: [StepTelemetry],
+    recipe liveRecipe: RLVRRecipe,
+    checkpointPath liveCheckpointPath: String?
+  ) -> Bool {
+    if let liveCheckpointPath, !liveCheckpointPath.isEmpty,
+       let savedCheckpointPath = self.checkpointPath, !savedCheckpointPath.isEmpty {
+      return savedCheckpointPath == liveCheckpointPath
+    }
+    return self.telemetry.count == liveTelemetry.count
+      && self.telemetry.first?.timestampISO8601 == liveTelemetry.first?.timestampISO8601
+      && self.telemetry.last?.step == liveTelemetry.last?.step
+      && self.recipe == liveRecipe
+  }
+
+  public enum EvalTarget: Equatable, Sendable {
+    case pinned(AblationRun)
+    case liveNewRun
+    case baseOnly
+  }
+
+  public static func resolveEvalTarget(
+    selectedRunID: UUID?,
+    savedRuns: [AblationRun],
+    liveTelemetry: [StepTelemetry],
+    liveCheckpointPath: String?,
+    liveRecipe: RLVRRecipe
+  ) -> EvalTarget {
+    if let selectedRunID, let selected = savedRuns.first(where: { $0.id == selectedRunID }) {
+      return .pinned(selected)
+    }
+    if !liveTelemetry.isEmpty {
+      if let match = savedRuns.first(where: {
+        $0.matchesLiveSession(
+          telemetry: liveTelemetry,
+          recipe: liveRecipe,
+          checkpointPath: liveCheckpointPath
+        )
+      }) {
+        return .pinned(match)
+      }
+      return .liveNewRun
+    }
+    return .baseOnly
+  }
 }
