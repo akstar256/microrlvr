@@ -407,47 +407,57 @@ private struct PinnedRunsTableCard: View {
                 .accessibilityHidden(true)
               Text(run.name)
                 .font(.subheadline.weight(.medium))
+                .lineLimit(1)
+                .truncationMode(.tail)
             }
           }
+          .width(min: 130, ideal: 200)
           TableColumn("Algorithm") { run in
             Text(run.algorithm.shortLabel)
               .font(.caption)
               .foregroundStyle(DesignTokens.Colors.textSecondary)
           }
+          .width(min: 64, ideal: 78)
           TableColumn("Steps") { run in
             Text("\(run.telemetry.count)")
               .font(DesignTokens.Typography.monoLabel)
               .monoNumeric()
           }
+          .width(min: 44, ideal: 52, max: 64)
           TableColumn("Reward") { run in
             Text(String(format: "%.3f", run.finalReward))
               .font(DesignTokens.Typography.monoLabel)
               .monoNumeric()
           }
+          .width(min: 58, ideal: 68, max: 82)
           TableColumn("Pass Rate") { run in
             Text(String(format: "%.1f%%", run.finalPassRate * 100))
               .font(DesignTokens.Typography.monoLabel)
               .monoNumeric()
           }
+          .width(min: 66, ideal: 76, max: 90)
           TableColumn("Peak Mem") { run in
             Text(String(format: "%.2f GiB", run.peakMemoryGiB))
               .font(DesignTokens.Typography.monoLabel)
               .monoNumeric()
           }
+          .width(min: 68, ideal: 80, max: 96)
           TableColumn("Pass@1") { run in
             Text(run.evalReport?.postRL.passAt1.map { String(format: "%.1f%%", $0 * 100) } ?? "—")
               .font(DesignTokens.Typography.monoLabel)
               .monoNumeric()
           }
+          .width(min: 56, ideal: 66, max: 80)
           TableColumn("") { run in
             Button("Remove", systemImage: "trash") {
               onDelete(run.id)
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
+            .frame(maxWidth: .infinity, alignment: .center)
             .accessibilityLabel("Remove \(run.name)")
           }
-          .width(34)
+          .width(36)
         }
         .tableStyle(.inset(alternatesRowBackgrounds: true))
         .scrollDisabled(true)
