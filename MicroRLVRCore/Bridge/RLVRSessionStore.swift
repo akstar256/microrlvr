@@ -177,7 +177,8 @@ public final class RLVRSessionStore {
         telemetry: telemetry,
         rollouts: rollouts,
         algorithm: document?.recipe.algorithm ?? .grpo,
-        dynamicSampling: document?.recipe.dynamicSampling ?? false
+        dynamicSampling: document?.recipe.dynamicSampling ?? false,
+        tokenLevelLoss: document?.recipe.tokenLevelLoss ?? false
       )
       mergeAlerts(computed)
     }

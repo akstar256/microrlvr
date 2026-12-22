@@ -60,13 +60,14 @@ public struct FailureModeAnalyzer: Sendable {
     telemetry: [StepTelemetry],
     rollouts: [RolloutSnapshot],
     algorithm: AlgorithmVariant = .grpo,
-    dynamicSampling: Bool = false
+    dynamicSampling: Bool = false,
+    tokenLevelLoss: Bool = false
   ) -> [DiagnosticAlert] {
     var alerts: [DiagnosticAlert] = []
     if let entropyAlert = detectEntropyCollapse(telemetry) {
       alerts.append(entropyAlert)
     }
-    if let lengthAlert = detectLengthBias(telemetry, algorithm: algorithm) {
+    if let lengthAlert = detectLengthBias(telemetry, algorithm: algorithm, tokenLevelLoss: tokenLevelLoss) {
       alerts.append(lengthAlert)
     }
     if let starvationAlert = detectZeroAdvantageStarvation(telemetry, dynamicSampling: dynamicSampling) {
@@ -112,7 +113,8 @@ public struct FailureModeAnalyzer: Sendable {
 
   private func detectLengthBias(
     _ telemetry: [StepTelemetry],
-    algorithm: AlgorithmVariant
+    algorithm: AlgorithmVariant,
+    tokenLevelLoss: Bool
   ) -> DiagnosticAlert? {
     guard let latest = telemetry.last else { return nil }
     let window = telemetry.suffix(thresholds.lengthBiasWindowSize)
@@ -136,9 +138,14 @@ public struct FailureModeAnalyzer: Sendable {
     }
 
     let severity: DiagnosticAlert.Severity = ratio >= thresholds.lengthBiasRatioCritical ? .critical : .warning
-    let recommendation = algorithm == .grpo
-      ? "Consider switching from Vanilla GRPO to Dr. GRPO."
-      : "Consider raising Max Tokens (L) to reduce truncations or enabling Token-Level Loss."
+    let recommendation: String
+    if algorithm == .grpo {
+      recommendation = "Consider switching from Vanilla GRPO to Dr. GRPO."
+    } else if tokenLevelLoss {
+      recommendation = "Consider raising Max Tokens (L) to reduce truncations or lowering Learning Rate."
+    } else {
+      recommendation = "Consider raising Max Tokens (L) to reduce truncations or enabling Token-Level Loss."
+    }
     return DiagnosticAlert(
       kind: .lengthBiasDivergence,
       severity: severity,

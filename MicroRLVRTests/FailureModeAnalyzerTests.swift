@@ -38,13 +38,23 @@ struct FailureModeAnalyzerTests {
     let dapoAlerts = analyzer.analyze(telemetry: steps, rollouts: [], algorithm: .dapo)
     let dapoAlert = dapoAlerts.first { $0.kind == .lengthBiasDivergence }
     #expect(dapoAlert?.detail.contains("Consider raising Max Tokens (L) to reduce truncations or enabling Token-Level Loss.") == true)
+
+    let drWithTokenLoss = analyzer.analyze(telemetry: steps, rollouts: [], algorithm: .drGRPO, tokenLevelLoss: true)
+      .first { $0.kind == .lengthBiasDivergence }
+    #expect(drWithTokenLoss?.detail.contains("Consider raising Max Tokens (L) to reduce truncations or lowering Learning Rate.") == true)
+    #expect(drWithTokenLoss?.detail.contains("enabling Token-Level Loss") == false)
+
+    let dapoWithTokenLoss = analyzer.analyze(telemetry: steps, rollouts: [], algorithm: .dapo, tokenLevelLoss: true)
+      .first { $0.kind == .lengthBiasDivergence }
+    #expect(dapoWithTokenLoss?.detail.contains("Consider raising Max Tokens (L) to reduce truncations or lowering Learning Rate.") == true)
+    #expect(dapoWithTokenLoss?.detail.contains("enabling Token-Level Loss") == false)
   }
 
-  @Test @MainActor func `Session store passes attached document algorithm to FailureModeAnalyzer`() {
+  @Test @MainActor func `Session store passes attached document algorithm and tokenLevelLoss to FailureModeAnalyzer`() {
     let doc = MicroRLVRExperimentDocument(
       snapshot: ExperimentPackageSnapshot(
         manifest: ExperimentManifest(name: "DrGRPO Diag"),
-        recipe: RLVRRecipe(algorithm: .drGRPO)
+        recipe: RLVRRecipe(algorithm: .drGRPO, tokenLevelLoss: false)
       )
     )
     let store = RLVRSessionStore()
@@ -64,8 +74,13 @@ struct FailureModeAnalyzerTests {
       peakMemoryBytes: 0
     )
     store.applyBatch(events: [.step(telemetry: step, rollouts: [])])
-    let alert = store.alerts.first { $0.kind == .lengthBiasDivergence }
-    #expect(alert?.detail.contains("Consider raising Max Tokens (L)") == true)
+    let alertOff = store.alerts.first { $0.kind == .lengthBiasDivergence }
+    #expect(alertOff?.detail.contains("Consider raising Max Tokens (L) to reduce truncations or enabling Token-Level Loss.") == true)
+
+    doc.recipe.tokenLevelLoss = true
+    store.applyBatch(events: [.step(telemetry: step, rollouts: [])])
+    let alertOn = store.alerts.first { $0.kind == .lengthBiasDivergence }
+    #expect(alertOn?.detail.contains("Consider raising Max Tokens (L) to reduce truncations or lowering Learning Rate.") == true)
   }
 
   @Test func `Detects zero-advantage starvation over consecutive steps`() {
